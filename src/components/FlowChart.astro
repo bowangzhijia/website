@@ -14,7 +14,9 @@ interface Props {
 
 const { data } = Astro.props;
 const hasKline = Array.isArray(data?.kline) && data.kline.length > 0;
-const baskets: any[] = data?.baskets ?? [];
+// 只画纯 A 股宽基：创新药已归行业、美股不是 A 股，都不该混在这张图里
+const BROAD_IDS = ['hs300', 'sz50', 'zz500', 'zz1000', 'a500', 'kc50', 'cyb'];
+const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includes(b.id));
 ---
 
 {
@@ -110,7 +112,9 @@ const baskets: any[] = data?.baskets ?? [];
     const dates: string[] = data.dates || []; // 上证指数全历史
     const kline: any[] = data.kline || []; // [开,收,高,低]，和 dates 对齐
     const flowStart: number = Number(data.flowStart) || 0;
-    const baskets: any[] = data.baskets || [];
+    const baskets: any[] = (data.baskets || []).filter((b: any) =>
+      ['hs300', 'sz50', 'zz500', 'zz1000', 'a500', 'kc50', 'cyb'].includes(b.id)
+    );
     const aggregate: number[] = data.aggregate || [];
     const n = dates.length;
 

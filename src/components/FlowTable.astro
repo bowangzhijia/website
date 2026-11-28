@@ -12,7 +12,7 @@
 
 <section class="ft" data-flowtable>
   <div class="ft__head">
-    <h3 class="ft__ttl">资金流明细</h3>
+    <h3 class="ft__ttl">宽基资金明细</h3>
     <div class="ft__ctl">
       <div class="ft__periods">
         <button class="ft__p" type="button" data-p="day" aria-pressed="true">日</button>
@@ -51,8 +51,8 @@
   const root = document.querySelector('[data-flowtable]') as HTMLElement | null;
 
   if (root) {
-    /** 只统计六大宽基，创新药和美股不算在内 */
-    const BROAD = ['hs300', 'sz50', 'zz500', 'zz1000', 'kc50', 'cyb'];
+    /** 只统计纯 A 股宽基，创新药（已归行业）和美股不算在内 */
+    const BROAD = ['hs300', 'sz50', 'zz500', 'zz1000', 'a500', 'kc50', 'cyb'];
     const SHOW_N = 15;
 
     const thead = root.querySelector('[data-thead]') as HTMLElement;
