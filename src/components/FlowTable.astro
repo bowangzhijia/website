@@ -13,6 +13,7 @@
 <section class="ft" data-flowtable>
   <div class="ft__head">
     <h3 class="ft__ttl">资金明细</h3>
+    <div class="ft__picks" data-picks hidden></div>
     <div class="ft__grp">
       <button class="ft__g" type="button" data-grp="broad" aria-pressed="true">宽基</button>
       <button class="ft__g" type="button" data-grp="industry" aria-pressed="false">行业</button>
@@ -74,17 +75,66 @@
     /** 宽基 / 行业两组历史序列，切换时整组替换 */
     const GROUPS: Record<string, { dates: string[]; names: string[]; cols: number[][] }> = {};
 
+    const picksEl = root.querySelector('[data-picks]') as HTMLElement;
+    /** 选中的行业名（默认选规模和关注度靠前的几个） */
+    const picked = new Set<string>(['半导体', '医药']);
+
+    const renderPicks = () => {
+      const grp = GROUPS.industry;
+      if (!grp) return;
+      picksEl.innerHTML = '';
+      grp.names.forEach((name) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ft__pick';
+        b.textContent = name;
+        b.setAttribute('aria-pressed', String(picked.has(name)));
+        b.addEventListener('click', () => {
+          if (picked.has(name)) picked.delete(name);
+          else picked.add(name);
+          b.setAttribute('aria-pressed', String(picked.has(name)));
+          applyPicked();
+        });
+        picksEl.appendChild(b);
+      });
+    };
+
+    /** 只把选中的行业铺进表格 */
+    const applyPicked = () => {
+      const grp = GROUPS.industry;
+      if (!grp) return;
+      const idx: number[] = [];
+      grp.names.forEach((n, i) => {
+        if (picked.has(n)) idx.push(i);
+      });
+      dates = grp.dates;
+      names = idx.map((i) => grp.names[i]);
+      cols = idx.map((i) => grp.cols[i]);
+      expanded = false;
+      if (!names.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="ft__empty">上方点选行业，这里就会显示</td></tr>';
+        return;
+      }
+      render();
+    };
+
     const applyGroup = (g: string) => {
       const grp = GROUPS[g];
       if (!grp) return;
-      dates = grp.dates;
-      names = grp.names;
-      cols = grp.cols;
-      // 行业只有约 35 天，没有季/年，切过去时把周期拨回日
+      // 行业只有约 35 天，没有季/年，切过去时把周期拨回月
       if (grp.dates.length < 120 && (period === 'quarter' || period === 'year')) {
         period = 'month';
         pbtns.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.p === 'month')));
       }
+      picksEl.hidden = g !== 'industry';
+      if (g === 'industry') {
+        renderPicks();
+        applyPicked();
+        return;
+      }
+      dates = grp.dates;
+      names = grp.names;
+      cols = grp.cols;
       expanded = false;
       render();
     };
@@ -227,8 +277,7 @@
         if (ind?.items?.length) {
           const sorted = [...ind.items]
             .map((x: any) => ({ ...x, total: (x.flow || []).reduce((a: number, b: number) => a + b, 0) }))
-            .sort((a: any, b: any) => b.total - a.total)
-            .slice(0, 10);
+            .sort((a: any, b: any) => b.total - a.total);
           GROUPS.industry = {
             dates: ind.dates || [],
             names: sorted.map((x: any) => x.name),
@@ -271,6 +320,33 @@
     font-size: 15px;
     font-weight: 600;
     color: var(--text);
+  }
+
+  /* 行业标签：点一下加进来，再点去掉 */
+  .ft__picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    width: 100%;
+    margin: 2px 0 4px;
+  }
+
+  .ft__pick {
+    padding: 3px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-family: var(--font);
+    cursor: pointer;
+  }
+
+  .ft__pick[aria-pressed='true'] {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
   }
 
   /* 宽基 / 行业 分组切换 */
