@@ -1511,6 +1511,75 @@ function flowOfDay(set, cur, prev) {
   return Math.round(amt / 1e6) / 100;
 }
 
+
+/**
+ * 行业的每日资金流（回溯）。
+ *
+ * 宽基一直有历史序列，行业是后加的，过去每天都算过——
+ * 这里用存下来的每日快照补算出来，明细表才能看日/月/季/年。
+ *
+ * 注意：分类用的是当前规则。规矩改过之后，历史序列要重跑，否则新拆出来的
+ * 行业（比如银行从金融拆出来）在旧数据里是空的。
+ */
+function industryFlowsFromSnapshots(days) {
+  const all = listSnapshots();
+  const dates = days > 0 ? all.slice(-days) : all;
+  if (dates.length < 2) return { dates: [], flows: {}, names: {} };
+
+  const cfg = loadIndustries();
+  const minScale = cfg.minScale ?? 10;
+  const latest = loadSnapshot(dates[dates.length - 1]);
+  if (!latest) return { dates: [], flows: {}, names: {} };
+
+  // 宽基成分不参与行业（和创新药那个手工篮子分开算）
+  const wideCodes = new Set(
+    loadBaskets().filter((b) => !b.industry).flatMap((b) => b.codes)
+  );
+  const inv = loadBaskets().find((b) => b.industry);
+
+  // 用最后一天的快照确定每个行业包含哪些代码
+  const sets = {};
+  const names = {};
+  for (const ind of cfg.industries) {
+    sets[ind.id] = new Set();
+    names[ind.id] = ind.name;
+  }
+  const used = new Set();
+  for (const it of latest.items) {
+    if (wideCodes.has(it.code) || !it.share) continue;
+    for (const ind of cfg.industries) {
+      if (used.has(it.code)) break;
+      if (ind.kws.some((k) => it.name.includes(k))) {
+        sets[ind.id].add(it.code);
+        used.add(it.code);
+        break;
+      }
+    }
+  }
+  // 手工行业篮子（创新药）单独一个序列
+  if (inv) {
+    sets['__inv'] = new Set(inv.codes);
+    names['__inv'] = inv.name;
+  }
+
+  const cache = new Map();
+  const snap = (d) => {
+    if (!cache.has(d)) cache.set(d, loadSnapshot(d));
+    return cache.get(d);
+  };
+
+  const flows = {};
+  for (const id of Object.keys(sets)) {
+    if (!sets[id].size) continue;
+    const line = [];
+    for (let i = 0; i < dates.length; i++) {
+      line.push(flowOfDay(sets[id], snap(dates[i]), i > 0 ? snap(dates[i - 1]) : null));
+    }
+    flows[id] = line;
+  }
+  return { dates, flows, names };
+}
+
 /** 从已有快照算（日常用，快） */
 function flowsFromSnapshots() {
   const dates = listSnapshots();
@@ -1740,6 +1809,20 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
       return { id: b.id, name: b.name, flow, start: first >= 0 ? dates[first] : dates[0] };
     }),
     aggregate,
+    // 行业的历史序列（回溯算的），明细表切换到行业时用
+    industries: (() => {
+      const ind = industryFlowsFromSnapshots(250);
+      // 只留最近 250 天，和历史宽基对齐到同一段末尾
+      const off = Math.max(0, dates.length - ind.dates.length);
+      return {
+        dates: ind.dates,
+        items: Object.keys(ind.flows).map((id) => ({
+          id,
+          name: ind.names[id],
+          flow: ind.flows[id],
+        })),
+      };
+    })(),
   };
   const changed = writeIfChanged(histPath, out, ['updated']);
 
