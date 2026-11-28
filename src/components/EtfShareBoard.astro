@@ -167,8 +167,8 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                           </tr>
                         </thead>
                         <tbody>
-                          {(b.members || []).map((m: any) => (
-                            <tr>
+                          {(b.members || []).map((m: any, i: number) => (
+                            <tr class={i >= 20 ? 'bk__tr--extra' : ''}>
                               <td class="code">{m.c}</td>
                               <td class="nm">{m.n}</td>
                               <td class={`r amt ${m.amt > 0 ? 'up' : m.amt < 0 ? 'down' : 'dim'}`}>
@@ -225,8 +225,8 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                           </tr>
                         </thead>
                         <tbody>
-                          {(ind.members || []).map((m: any) => (
-                            <tr>
+                          {(ind.members || []).map((m: any, i: number) => (
+                            <tr class={i >= 20 ? 'bk__tr--extra' : ''}>
                               <td class="code">{m.c}</td>
                               <td class="nm">{m.n}</td>
                               <td class={`r amt ${(m.amt ?? 0) > 0 ? 'up' : (m.amt ?? 0) < 0 ? 'down' : 'dim'}`}>
@@ -282,8 +282,8 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                           </tr>
                         </thead>
                         <tbody>
-                          {(bd.members || []).map((m: any) => (
-                            <tr>
+                          {(bd.members || []).map((m: any, i: number) => (
+                            <tr class={i >= 20 ? 'bk__tr--extra' : ''}>
                               <td class="code">{m.c}</td>
                               <td class="nm">{m.n}</td>
                               <td class={`r amt ${(m.amt ?? 0) > 0 ? 'up' : (m.amt ?? 0) < 0 ? 'down' : 'dim'}`}>
@@ -406,6 +406,28 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
 
 
 <script>
+  /* 成分表只先显示前 20 行，多的收起来——半导体有 51 只、医药上百只，全铺开会很长 */
+  const setupExpand = () => {
+    document.querySelectorAll('.bk__tb').forEach((tb) => {
+      const extra = [...tb.querySelectorAll('.bk__tr--extra')];
+      if (!extra.length) return;
+      const total = tb.querySelectorAll('tbody tr').length;
+      extra.forEach((tr) => (tr.hidden = true));
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bk__expand';
+      btn.textContent = `显示全部 ${total} 只`;
+      btn.addEventListener('click', () => {
+        const open = extra[0].hidden;
+        extra.forEach((tr) => (tr.hidden = !open));
+        btn.textContent = open ? '收起' : `显示全部 ${total} 只`;
+      });
+      tb.parentElement.appendChild(btn);
+    });
+  };
+  setupExpand();
+
   const el = document.getElementById('etf-data');
   const input = document.getElementById('q') as HTMLInputElement | null;
   const body = document.getElementById('sr-body');
@@ -508,6 +530,24 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
     margin-left: 6px;
     font-size: 11px;
     color: var(--muted);
+  }
+
+  /* 成分表超过 20 行时，底部出现「显示全部」按钮 */
+  .bk__expand {
+    display: block;
+    width: 100%;
+    padding: 7px;
+    border: 0;
+    border-top: 1px solid var(--hairline);
+    background: transparent;
+    color: var(--accent);
+    font-size: 12px;
+    font-family: var(--font);
+    cursor: pointer;
+  }
+
+  .bk__expand:hover {
+    background: var(--hover-fill);
   }
 
   .ind__n {

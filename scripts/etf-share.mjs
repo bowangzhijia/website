@@ -744,7 +744,7 @@ function computeIndustries(rows, excludeCodes) {
     });
   }
 
-  return out.sort((a, b) => b.strength - a.strength);
+  return out.sort((a, b) => b.flow - a.flow);
 }
 
 /**
@@ -1045,6 +1045,7 @@ function writeLatest(date, { prev, rows }, dates) {
     hasPrice: rows.some((r) => r.amount != null),
     baskets: allBaskets
       .filter((b) => !b.industry)
+      .sort((a, b) => b.amount - a.amount)
       .map((b) => ({
         id: b.id,
         name: b.name,
@@ -1094,7 +1095,7 @@ function writeLatest(date, { prev, rows }, dates) {
         };
       }),
       ...computeIndustries(rows, wideCodes),
-    ].sort((a, b) => b.strength - a.strength),
+    ].sort((a, b) => b.flow - a.flow),
     bonds: computeBonds(rows, loadIndustries().minScale ?? 10, wideCodes),
     anomalies: rows
       .filter((r) => Math.abs(r.deltaPct) >= 11 && inBasketCodes.has(r.code))
@@ -1186,7 +1187,7 @@ function computeBonds(rows, minScale, excludeCodes) {
         })),
     });
   }
-  return out.sort((a, b) => b.strength - a.strength);
+  return out.sort((a, b) => b.flow - a.flow);
 }
 
 function refreshBoard(date) {
