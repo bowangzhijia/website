@@ -769,6 +769,11 @@ function loadIndustries() {
  *  - 强度 = 净流入 / 行业 ETF 合计规模，用来横向比较（有色盘子 2600 亿、军工才 260 亿，
  *    只看净流入绝对值会天然偏向大盘子）
  */
+/** AI 专属品种的判定：名称含这些词才算纯 AI ETF（排除智能驾驶等蹭词的） */
+const AI_KWS = ['人工智能', 'AI', '算力', '大模型'];
+const AI_NOISE = /智能驾驶|智能家居|智能电网|智能汽车/;
+const isAiPure = (n) => AI_KWS.some((k) => n.toUpperCase().includes(k)) && !AI_NOISE.test(n);
+
 function computeIndustries(rows, excludeCodes) {
   const skip = excludeCodes || new Set();
   const cfg = loadIndustries();
@@ -1093,10 +1098,20 @@ function writeLatest(date, { prev, rows }, dates) {
 
   const allBaskets = computeBaskets(date, rows);
   const indBaskets = allBaskets.filter((b) => b.industry);
-  // 宽基成分不参与行业归类（成分横跨所有行业），行业篮子（创新药）除外
+  // 宽基成分不参与行业归类（成分横跨所有行业），行业篮子（创新药）除外。
+  // 人工智能篮子（ai）也排除：它聚合了通信/计算机/消费电子的成分，
+  // 若不排除，其成分会被证券等关键词误吃（如「科创创业人工智能ETF中银证券」）。
   const wideCodes = new Set(
     allBaskets.filter((b) => !b.industry).flatMap((b) => b.members.map((m) => m.c))
   );
+  const aiBasket = allBaskets.find((b) => b.id === 'ai');
+  if (aiBasket) {
+    // 只把纯 AI ETF 排除出关键词归类（防止「中银证券」这类误归）；
+    // 通信/消费电子/计算机成分保留各自行业归属（这些篮子要单独保留）
+    aiBasket.members.forEach((m) => {
+      if (isAiPure(m.n)) wideCodes.add(m.c);
+    });
+  }
 
   const out = {
     date,
@@ -1598,10 +1613,21 @@ function industryFlowsFromSnapshots(days) {
   const latest = loadSnapshot(dates[dates.length - 1]);
   if (!latest) return { dates: [], flows: {}, names: {} };
 
-  // 宽基成分不参与行业（和创新药那个手工篮子分开算）
+  // 宽基成分不参与行业归类（成分横跨所有行业）。
+  // 人工智能篮子（ai）的成分同样排除：它聚合了通信/计算机/消费电子，
+  // 不排除的话其成分会被关键词规则重复吃掉（如「港股通信息技术」误命中「通信」）。
   const wideCodes = new Set(
     loadBaskets().filter((b) => !b.industry).flatMap((b) => b.codes)
   );
+  const indBasketsAll = loadBaskets().filter((b) => b.industry);
+  const aiBasketCfg = indBasketsAll.find((b) => b.id === 'ai');
+  if (aiBasketCfg) {
+    const nameMap = new Map(latest.items.map((x) => [x.code, x.n]));
+    for (const c of aiBasketCfg.codes) {
+      const n = nameMap.get(c);
+      if (n && isAiPure(n)) wideCodes.add(c);
+    }
+  }
   const inv = loadBaskets().find((b) => b.industry);
 
   // 用最后一天的快照确定每个行业包含哪些代码
@@ -1623,10 +1649,10 @@ function industryFlowsFromSnapshots(days) {
       }
     }
   }
-  // 手工行业篮子（创新药）单独一个序列
-  if (inv) {
-    sets['__inv'] = new Set(inv.codes);
-    names['__inv'] = inv.name;
+  // 手工行业篮子（创新药、人工智能）各自单独一个序列
+  for (const hb of indBasketsAll) {
+    sets['__' + hb.id] = new Set(hb.codes);
+    names['__' + hb.id] = hb.name;
   }
 
   const cache = new Map();
