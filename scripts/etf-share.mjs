@@ -1109,7 +1109,10 @@ function writeLatest(date, { prev, rows }, dates) {
     // 只把纯 AI ETF 排除出关键词归类（防止「中银证券」这类误归）；
     // 通信/消费电子/计算机成分保留各自行业归属（这些篮子要单独保留）
     aiBasket.members.forEach((m) => {
-      if (isAiPure(m.n)) wideCodes.add(m.c);
+      // 通信成分保留独立归属（通信篮子单独保留）；其余（AI 主题/消费电子/计算机软件）
+      // 都归入人工智能篮子，排除出关键词归类——否则消费电子会被「消费」误吃
+      const isComm = /通信|5G|光模块|光通信/.test(m.n);
+      if (!isComm) wideCodes.add(m.c);
     });
   }
 
@@ -1625,7 +1628,9 @@ function industryFlowsFromSnapshots(days) {
     const nameMap = new Map(latest.items.map((x) => [x.code, x.n]));
     for (const c of aiBasketCfg.codes) {
       const n = nameMap.get(c);
-      if (n && isAiPure(n)) wideCodes.add(c);
+      if (!n) continue;
+      const isComm = /通信|5G|光模块|光通信/.test(n);
+      if (!isComm) wideCodes.add(c);
     }
   }
   const inv = loadBaskets().find((b) => b.industry);
