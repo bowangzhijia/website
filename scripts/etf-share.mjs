@@ -450,6 +450,40 @@ async function collectDay(date) {
   console.log(`   深市（fund_jjgm）：${szseMain.size} 只`);
 
   let szseBackup = new Map();
+
+  /*
+   * 主源陈旧检测：fund_jjgm 自 2026-11-13 起份额停止更新（返回的仍是
+   * 前一日的值占位）。数量齐、值却和最近一次快照几乎全同时，视为主源
+   * 已失效，清空它让合并落到备源（1945 列表，dqgm 是当日规模）。
+   * 2026-11-27 创业板集体失踪、深市 delta 全 0 就是这个原因。
+   */
+  let refSnap = loadSnapshot(date);
+  if (!refSnap || !refSnap.items?.length) {
+    const prior = listSnapshots().filter((d) => d < date);
+    refSnap = prior.length ? loadSnapshot(prior[prior.length - 1]) : null;
+  }
+  if (refSnap && refSnap.items?.length && szseMain.size >= 400) {
+    const prevMap = new Map(
+      refSnap.items.filter((x) => x.market === 'sz' && x.share).map((x) => [x.code, x.share])
+    );
+    let checked = 0;
+    let stale = 0;
+    for (const [code, rec] of szseMain) {
+      const p = prevMap.get(code);
+      if (p === undefined) continue;
+      checked++;
+      if (rec.share === p) stale++;
+    }
+    if (checked >= 100 && stale / checked >= 0.98) {
+      console.warn(
+        `   深市主源 ${checked} 只里 ${stale} 只份额与最近快照相同——fund_jjgm 已停止更新，改用 1945 备源`
+      );
+      szseMain = new Map();
+      szseBackup = await fetchSzseList();
+      console.log(`   深市（1945 备源）：${szseBackup.size} 只`);
+    }
+  }
+
   // 主源太少（可能是接口半挂）或正常情况都拉一次列表做校验——78 页有点慢，
   // 只在主源件数异常时拉，日常不拉，省请求。
   if (szseMain.size < 600) {
