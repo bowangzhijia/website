@@ -520,6 +520,33 @@ async function collectDay(date) {
    * 已有更完整的，就直接沿用旧的。
    */
   const prevSnap = loadSnapshot(date);
+
+  /*
+   * 深市「假完整」检测：数量够、份额却是昨天的旧值。
+   * 深交所份额 T+1 盘前公布，有时抓到的数量齐全但值全是昨天的——
+   * 只看数量会误判成完整版，导致当天深市 delta 全是 0
+   * （2026-11-27 创业板集体失踪就是这么来的）。
+   * 深市里和昨天 share 一模一样的占比过高，就视作份额未更新，打 partial。
+   */
+  if (!snap.partial && prevSnap && !prevSnap.partial) {
+    const prevMap = new Map(prevSnap.items.map((x) => [x.code, x]));
+    let szChecked = 0;
+    let szStale = 0;
+    for (const it of snap.items) {
+      if (it.market !== 'sz' || !it.share) continue;
+      const p = prevMap.get(it.code);
+      if (!p || !p.share) continue;
+      szChecked++;
+      if (it.share === p.share) szStale++;
+    }
+    if (szChecked >= 100 && szStale / szChecked >= 0.98) {
+      console.warn(
+        `   深市 ${szChecked} 只里 ${szStale} 只份额与昨日完全相同——份额尚未更新，标注 partial`
+      );
+      snap.partial = true;
+    }
+  }
+
   if (snap.partial && prevSnap && !prevSnap.partial && prevSnap.items.length > snap.items.length) {
     console.warn(
       `   已有完整快照（${prevSnap.items.length} 只），本次只有 ${snap.items.length} 只（深市没抓到），保留旧的`
