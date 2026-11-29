@@ -562,8 +562,13 @@ async function collectDay(date) {
    * （2026-11-27 创业板集体失踪就是这么来的）。
    * 深市里和昨天 share 一模一样的占比过高，就视作份额未更新，打 partial。
    */
-  if (!snap.partial && prevSnap) {
-    const prevMap = new Map(prevSnap.items.map((x) => [x.code, x]));
+  if (!snap.partial) {
+    // 对比基准用「上一个交易日」的快照，而不是当天已存的旧快照——
+    // 当天旧快照可能本身就是上次抓的旧值，拿它对比会把正常更新误判成陈旧
+    const priorDays = listSnapshots().filter((d) => d < date);
+    const baseSnap = priorDays.length ? loadSnapshot(priorDays[priorDays.length - 1]) : prevSnap;
+    if (baseSnap) {
+      const prevMap = new Map(baseSnap.items.map((x) => [x.code, x]));
     let szChecked = 0;
     let szStale = 0;
     for (const it of snap.items) {
@@ -578,6 +583,7 @@ async function collectDay(date) {
         `   深市 ${szChecked} 只里 ${szStale} 只份额与昨日完全相同——份额尚未更新，标注 partial`
       );
       snap.partial = true;
+    }
     }
   }
 
