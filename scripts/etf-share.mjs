@@ -528,7 +528,7 @@ async function collectDay(date) {
    * （2026-11-27 创业板集体失踪就是这么来的）。
    * 深市里和昨天 share 一模一样的占比过高，就视作份额未更新，打 partial。
    */
-  if (!snap.partial && prevSnap && !prevSnap.partial) {
+  if (!snap.partial && prevSnap) {
     const prevMap = new Map(prevSnap.items.map((x) => [x.code, x]));
     let szChecked = 0;
     let szStale = 0;
