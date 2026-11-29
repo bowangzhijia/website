@@ -807,6 +807,11 @@ function computeIndustrySets(latestSnap) {
       }
     }
   }
+  // 手工主题篮子（创新药、人工智能）也要单独成序列，deep 才能回溯它们的历史
+  for (const hb of loadBaskets().filter((b) => b.industry)) {
+    sets['__' + hb.id] = new Set(hb.codes);
+    names['__' + hb.id] = hb.name;
+  }
   const allCodes = new Set();
   for (const s of Object.values(sets)) s.forEach((c) => allCodes.add(c));
   return { sets, names, allCodes };
@@ -1983,32 +1988,53 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
     // 行业的历史序列（回溯算的），明细表切换到行业时用
     industries: (() => {
       const fromSnap = industryFlowsFromSnapshots(250);
-      // deep 跑过就用深度序列（可回溯 250 天），否则只有快照的 35 天
       const deep = got.industryFlows;
-      const src = deep && deep.dates.length > 36 ? deep : fromSnap;
-      // 和宽基时间轴对齐（deep 的 dates 与宽基一致；快照版对齐到末尾）
-      const dts = deep && deep.dates.length > 36 ? src.dates : (() => {
-        const off = Math.max(0, dates.length - src.dates.length);
-        return dates.slice(off);
-      })();
-      const flows = deep && deep.dates.length > 36 ? src.flows : (() => {
-        const off = Math.max(0, dates.length - src.dates.length);
-        const shifted = {};
-        for (const [id, f] of Object.entries(src.flows)) shifted[id] = dates.slice(off).map((_, i) => f[i] ?? 0);
-        return shifted;
-      })();
-      const merged = {};
-      for (const [id, f] of Object.entries(flows)) merged[id] = f;
-      // 快照版在 deep 存在时补最新一天（快照可能比 deep 多一天）
-      for (const [id, f] of Object.entries(fromSnap.flows)) {
-        if (!merged[id]) continue;
+
+      /*
+       * 多源分段合并：deep 分段回溯时每次只覆盖一段日期，
+       * 必须把 old（早前写入的段）、deep（本次段）、snap（最新 35 天，最准）
+       * 按「时间轴并集 + 后者覆盖前者」合并，否则跑第二段会把第一段覆盖丢失。
+       */
+      const segments = [];
+      if (old?.industries?.dates?.length) {
+        segments.push({
+          dates: old.industries.dates,
+          flows: Object.fromEntries(old.industries.items.map((x) => [x.id, x.flow])),
+          names: Object.fromEntries(old.industries.items.map((x) => [x.id, x.name])),
+        });
       }
+      if (deep && deep.dates.length) {
+        segments.push({ dates: deep.dates, flows: deep.flows, names: deep.names });
+      }
+      segments.push({
+        dates: fromSnap.dates,
+        flows: fromSnap.flows,
+        names: fromSnap.names,
+      });
+
+      const dateSet = new Set();
+      for (const seg of segments) seg.dates.forEach((d) => dateSet.add(d));
+      const dts = [...dateSet].sort();
+
+      const merged = new Map(); // id -> Map(date -> v)
+      const names = {};
+      for (const seg of segments) {
+        Object.assign(names, seg.names);
+        for (const [id, f] of Object.entries(seg.flows)) {
+          if (!merged.has(id)) merged.set(id, new Map());
+          const m = merged.get(id);
+          seg.dates.forEach((d, i) => {
+            if (typeof f[i] === 'number') m.set(d, f[i]);
+          });
+        }
+      }
+
       return {
         dates: dts,
-        items: Object.keys(merged).map((id) => ({
+        items: [...merged.entries()].map(([id, m]) => ({
           id: id.replace(/^__/, ''),
-          name: (deep && deep.dates.length > 36 ? deep.names : fromSnap.names)[id] || id,
-          flow: merged[id],
+          name: names[id] || id,
+          flow: dts.map((d) => m.get(d) ?? 0),
         })),
       };
     })(),
