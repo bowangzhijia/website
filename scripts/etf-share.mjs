@@ -774,6 +774,44 @@ const AI_KWS = ['人工智能', 'AI', '算力', '大模型'];
 const AI_NOISE = /智能驾驶|智能家居|智能电网|智能汽车/;
 const isAiPure = (n) => AI_KWS.some((k) => n.toUpperCase().includes(k)) && !AI_NOISE.test(n);
 
+/**
+ * 用最新快照算每个行业包含哪些代码（deep 抓取范围、行业流计算共用）。
+ * 排除宽基成分和 AI 专属成分（后者归人工智能手工篮子）。
+ */
+function computeIndustrySets(latestSnap) {
+  const cfg = loadIndustries();
+  const sets = {};
+  const names = {};
+  for (const ind of cfg.industries) {
+    sets[ind.id] = new Set();
+    names[ind.id] = ind.name;
+  }
+  const wideCodes = new Set(loadBaskets().filter((b) => !b.industry).flatMap((b) => b.codes));
+  const aiCfg = loadBaskets().find((b) => b.id === 'ai');
+  const nameMap = new Map(latestSnap.items.map((x) => [x.code, x.n]));
+  if (aiCfg) {
+    for (const c of aiCfg.codes) {
+      const n = nameMap.get(c);
+      if (n && isAiPure(n)) wideCodes.add(c);
+    }
+  }
+  const used = new Set();
+  for (const it of latestSnap.items) {
+    if (wideCodes.has(it.code) || !it.share) continue;
+    for (const ind of cfg.industries) {
+      if (used.has(it.code)) break;
+      if (ind.kws.some((k) => it.name.includes(k))) {
+        sets[ind.id].add(it.code);
+        used.add(it.code);
+        break;
+      }
+    }
+  }
+  const allCodes = new Set();
+  for (const s of Object.values(sets)) s.forEach((c) => allCodes.add(c));
+  return { sets, names, allCodes };
+}
+
 function computeIndustries(rows, excludeCodes) {
   const skip = excludeCodes || new Set();
   const cfg = loadIndustries();
@@ -1574,7 +1612,7 @@ async function fetchSzseHistory(code, start, end) {
         if (r.size_date && share) out.set(r.size_date, share);
       }
       if (p >= Number(blk.metadata?.pagecount || 1)) break;
-      await sleep(120);
+      await sleep(600);
     }
     s = new Date(winEnd.getTime() + 86400e3);
     await sleep(150);
@@ -1700,7 +1738,7 @@ function flowsFromSnapshots() {
  * 深市能按代码 + 区间查，所以按代码翻窗口就行。
  * 只抓篮子里那几个代码，不抓全市场。
  */
-async function flowsFromExchange(bars, fromDate, toDate) {
+async function flowsFromExchange(bars, fromDate, toDate, industrySets = null) {
   // 交易日历优先用已存的 K 线日期——东财偶尔会掐连接，没必要每次都去问
   const histPath = join(DATA_DIR, 'history.json');
   const cached = existsSync(histPath) ? JSON.parse(readFileSync(histPath, 'utf8')) : null;
@@ -1726,6 +1764,8 @@ async function flowsFromExchange(bars, fromDate, toDate) {
 
   const baskets = loadBaskets();
   const inBasket = new Set(baskets.flatMap((b) => b.codes));
+  // 行业成分也纳入抓取范围（deep 模式下行业历史才有数据可算）
+  if (industrySets) industrySets.allCodes.forEach((c) => inBasket.add(c));
   const szCodes = [...inBasket].filter((c) => c.startsWith('15'));
 
   // code -> Map(date -> share)
@@ -1749,7 +1789,7 @@ async function flowsFromExchange(bars, fromDate, toDate) {
     const m = await fetchSzseHistory(code, from, to);
     if (m.size) szHit++;
     for (const [d, s] of m) put(code, d, s);
-    await sleep(150);
+    await sleep(500);
   }
 
   // 深市全挂的时候，沪市数据照抓，算出来的 flow 会系统性偏小。
@@ -1796,9 +1836,34 @@ async function flowsFromExchange(bars, fromDate, toDate) {
     }
     flows[b.id] = flow;
   }
+
+  // 行业流：用同一份份额/价格数据，对每个行业的代码集合算逐日净流入
+  let industryFlows = null;
+  if (industrySets) {
+    industryFlows = { names: industrySets.names, flows: {} };
+    for (const [id, codeSet] of Object.entries(industrySets.sets)) {
+      const flow = [];
+      for (let i = 1; i < dates.length; i++) {
+        let amt = 0;
+        for (const code of codeSet) {
+          const sm = shares.get(code);
+          if (!sm) continue;
+          if (badByCode.get(code)?.has(dates[i])) continue;
+          const cur = sm.get(dates[i]);
+          const prev = sm.get(dates[i - 1]);
+          if (!cur || !prev) continue;
+          const pm = px.get(code);
+          amt += (cur - prev) * (pm?.get(dates[i]) || pm?.get(dates[i - 1]) || 0);
+        }
+        flow.push(Math.round(amt / 1e6) / 100);
+      }
+      industryFlows.flows[id] = flow;
+    }
+  }
+
   if (skipped) console.log(`   因折算跳过 ${skipped} 条记录`);
   // 时间轴也跟着去掉第一天，免得合并时把旧数据覆盖成 0
-  return { dates: dates.slice(1), flows };
+  return { dates: dates.slice(1), flows, industryFlows: industryFlows ? { ...industryFlows, dates: dates.slice(1) } : null };
 }
 
 /**
@@ -1811,8 +1876,16 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
   const histPath = join(DATA_DIR, 'history.json');
   const old = existsSync(histPath) ? JSON.parse(readFileSync(histPath, 'utf8')) : null;
 
+  // deep 模式下需要行业成分集合（抓取范围扩展到行业成分，行业流才有数据）
+  let industrySets = null;
+  if (deepBars > 1 || fromDate) {
+    const refSnap = loadSnapshot(listSnapshots()[listSnapshots().length - 1]);
+    if (refSnap) industrySets = computeIndustrySets(refSnap);
+  }
   const got =
-    deepBars > 1 || fromDate ? await flowsFromExchange(deepBars, fromDate, toDate) : flowsFromSnapshots();
+    deepBars > 1 || fromDate
+      ? await flowsFromExchange(deepBars, fromDate, toDate, industrySets)
+      : flowsFromSnapshots();
   let dates = got.dates;
   let flows = got.flows;
 
@@ -1909,15 +1982,33 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
     aggregate,
     // 行业的历史序列（回溯算的），明细表切换到行业时用
     industries: (() => {
-      const ind = industryFlowsFromSnapshots(250);
-      // 只留最近 250 天，和历史宽基对齐到同一段末尾
-      const off = Math.max(0, dates.length - ind.dates.length);
+      const fromSnap = industryFlowsFromSnapshots(250);
+      // deep 跑过就用深度序列（可回溯 250 天），否则只有快照的 35 天
+      const deep = got.industryFlows;
+      const src = deep && deep.dates.length > 36 ? deep : fromSnap;
+      // 和宽基时间轴对齐（deep 的 dates 与宽基一致；快照版对齐到末尾）
+      const dts = deep && deep.dates.length > 36 ? src.dates : (() => {
+        const off = Math.max(0, dates.length - src.dates.length);
+        return dates.slice(off);
+      })();
+      const flows = deep && deep.dates.length > 36 ? src.flows : (() => {
+        const off = Math.max(0, dates.length - src.dates.length);
+        const shifted = {};
+        for (const [id, f] of Object.entries(src.flows)) shifted[id] = dates.slice(off).map((_, i) => f[i] ?? 0);
+        return shifted;
+      })();
+      const merged = {};
+      for (const [id, f] of Object.entries(flows)) merged[id] = f;
+      // 快照版在 deep 存在时补最新一天（快照可能比 deep 多一天）
+      for (const [id, f] of Object.entries(fromSnap.flows)) {
+        if (!merged[id]) continue;
+      }
       return {
-        dates: ind.dates,
-        items: Object.keys(ind.flows).map((id) => ({
-          id,
-          name: ind.names[id],
-          flow: ind.flows[id],
+        dates: dts,
+        items: Object.keys(merged).map((id) => ({
+          id: id.replace(/^__/, ''),
+          name: (deep && deep.dates.length > 36 ? deep.names : fromSnap.names)[id] || id,
+          flow: merged[id],
         })),
       };
     })(),
