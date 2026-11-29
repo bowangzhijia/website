@@ -65,8 +65,7 @@
 
     let dates: string[] = [];
     let names: string[] = [];
-    let cols: number[][] = []; // 每个宽基一列
-    let agg: number[] = [];
+    let cols: number[][] = []; // 每个品种一列
 
 
     const picksEl = root.querySelector('[data-picks]') as HTMLElement;
@@ -164,10 +163,9 @@
           j = order.length;
           idx.set(k, j);
           order.push(k);
-          sums.push(new Array(cols.length + 1).fill(0));
+          sums.push(new Array(cols.length).fill(0));
         }
         for (let c = 0; c < cols.length; c++) sums[j][c] += cols[c][i] || 0;
-        sums[j][cols.length] += agg[i] || 0;
       }
 
       const labels: string[] = [];
@@ -183,7 +181,7 @@
       const { labels, rows } = aggregate();
 
       thead.innerHTML =
-        '<th>日期</th>' + names.map((n) => `<th class="r">${n}</th>`).join('') + '<th class="r">合计</th>';
+        '<th>日期</th>' + names.map((n) => `<th class="r">${n}</th>`).join('');
 
       const list = expanded ? rows : rows.slice(0, SHOW_N);
       tbody.innerHTML = list
@@ -207,7 +205,7 @@
 
     function toCSV() {
       const { labels, rows } = aggregate();
-      const head = ['日期', ...names, '合计'];
+      const head = ['日期', ...names];
       const lines = [head.join(',')];
       for (let i = 0; i < labels.length; i++) {
         lines.push([labels[i], ...rows[i].map((v) => v.toFixed(2))].join(','));
