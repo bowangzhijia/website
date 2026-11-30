@@ -1159,6 +1159,74 @@ function writeLatest(date, { prev, rows }, dates) {
     });
   }
 
+  const industryOut = (() => {
+      const fromSnap = industryFlowsFromSnapshots(250);
+      const deep = got.industryFlows;
+
+      /*
+       * 多源分段合并：deep 分段回溯时每次只覆盖一段日期，
+       * 必须把 old（早前写入的段）、deep（本次段）、snap（最新 35 天，最准）
+       * 按「时间轴并集 + 后者覆盖前者」合并，否则跑第二段会把第一段覆盖丢失。
+       */
+      const segments = [];
+      if (old?.industries?.dates?.length) {
+        segments.push({
+          dates: old.industries.dates,
+          flows: Object.fromEntries(old.industries.items.map((x) => [x.id, x.flow])),
+          names: Object.fromEntries(old.industries.items.map((x) => [x.id, x.name])),
+        });
+      }
+      if (deep && deep.dates.length) {
+        segments.push({ dates: deep.dates, flows: deep.flows, names: deep.names });
+      }
+      segments.push({
+        dates: fromSnap.dates,
+        flows: fromSnap.flows,
+        names: fromSnap.names,
+      });
+
+      const dateSet = new Set();
+      for (const seg of segments) seg.dates.forEach((d) => dateSet.add(d));
+      const dts = [...dateSet].sort();
+
+      const merged = new Map(); // id -> Map(date -> v)
+      const names = {};
+      for (const seg of segments) {
+        Object.assign(names, seg.names);
+        for (const [id, f] of Object.entries(seg.flows)) {
+          if (!merged.has(id)) merged.set(id, new Map());
+          const m = merged.get(id);
+          seg.dates.forEach((d, i) => {
+            if (typeof f[i] === 'number') m.set(d, f[i]);
+          });
+        }
+      }
+
+      return {
+        dates: dts,
+        items: [...merged.entries()].map(([id, m]) => ({
+          id: id.replace(/^__/, ''),
+          name: names[id] || id,
+          flow: dts.map((d) => m.get(d) ?? 0),
+        })),
+      };
+})();;
+
+  // 手工篮子（创新药/人工智能）的流以行业序列为准——
+  // industryFlows 的折算检测含大基金保险，能兜住守恒匹配漏检（515880 七月 1:2 拆分案例）
+  {
+    const indById = new Map((industryOut.items || []).map((x) => [x.id, x.flow]));
+    const indDates = industryOut.dates || [];
+    for (const hb of loadBaskets().filter((b) => b.industry)) {
+      const f = indById.get(hb.id);
+      if (!f) continue;
+      flows[hb.id] = dates.map((d) => {
+        const i = indDates.indexOf(d);
+        return i >= 0 ? f[i] : flows[hb.id][dates.indexOf(d)] || 0;
+      });
+    }
+  }
+
   const out = {
     date,
     prevDate: prev,
@@ -1998,59 +2066,27 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
     }),
     aggregate,
     // 行业的历史序列（回溯算的），明细表切换到行业时用
-    industries: (() => {
-      const fromSnap = industryFlowsFromSnapshots(250);
-      const deep = got.industryFlows;
-
-      /*
-       * 多源分段合并：deep 分段回溯时每次只覆盖一段日期，
-       * 必须把 old（早前写入的段）、deep（本次段）、snap（最新 35 天，最准）
-       * 按「时间轴并集 + 后者覆盖前者」合并，否则跑第二段会把第一段覆盖丢失。
-       */
-      const segments = [];
-      if (old?.industries?.dates?.length) {
-        segments.push({
-          dates: old.industries.dates,
-          flows: Object.fromEntries(old.industries.items.map((x) => [x.id, x.flow])),
-          names: Object.fromEntries(old.industries.items.map((x) => [x.id, x.name])),
-        });
-      }
-      if (deep && deep.dates.length) {
-        segments.push({ dates: deep.dates, flows: deep.flows, names: deep.names });
-      }
-      segments.push({
-        dates: fromSnap.dates,
-        flows: fromSnap.flows,
-        names: fromSnap.names,
-      });
-
-      const dateSet = new Set();
-      for (const seg of segments) seg.dates.forEach((d) => dateSet.add(d));
-      const dts = [...dateSet].sort();
-
-      const merged = new Map(); // id -> Map(date -> v)
-      const names = {};
-      for (const seg of segments) {
-        Object.assign(names, seg.names);
-        for (const [id, f] of Object.entries(seg.flows)) {
-          if (!merged.has(id)) merged.set(id, new Map());
-          const m = merged.get(id);
-          seg.dates.forEach((d, i) => {
-            if (typeof f[i] === 'number') m.set(d, f[i]);
-          });
-        }
-      }
-
-      return {
-        dates: dts,
-        items: [...merged.entries()].map(([id, m]) => ({
-          id: id.replace(/^__/, ''),
-          name: names[id] || id,
-          flow: dts.map((d) => m.get(d) ?? 0),
-        })),
-      };
-    })(),
+    industries: industryOut,
   };
+
+  /*
+   * 手工篮子（创新药/人工智能）的流以行业序列为准。
+   * 原因：industryFlows 的折算检测包含「大基金保险」（50 亿份以上单日变化
+   * 30%+ 一律按拆分跳过），能兜住守恒匹配漏检的情况（如 515880 七月 1:2 拆分，
+   * 比例非整数导致守恒匹配偏差 18% 漏检，曾在 baskets.ai 留下单日 +522 亿伪影）。
+   */
+  {
+    const indById = new Map((out.industries?.items || []).map((x) => [x.id, x.flow]));
+    const indDates = out.industries?.dates || [];
+    for (const hb of loadBaskets().filter((b) => b.industry)) {
+      const f = indById.get(hb.id);
+      if (!f || !flows[hb.id]) continue;
+      flows[hb.id] = dates.map((d) => {
+        const i = indDates.indexOf(d);
+        return i >= 0 ? f[i] : 0;
+      });
+    }
+  }
   const changed = writeIfChanged(histPath, out, ['updated']);
 
   // 再往 public 放一份给页面异步加载：11 年的 K 线直接内嵌进 HTML 有 500KB，

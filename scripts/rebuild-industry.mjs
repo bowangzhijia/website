@@ -239,14 +239,20 @@ for (const [id, codeSet] of Object.entries(sets)) {
       const isBad = badByCode.get(code)?.has(d2);
       const tencentUsed = !sinaOk.has(code);
       const bigJump = Math.abs(s2 / s1 - 1) > 0.3; // 份额单日突变 30%+
+      const bigFund = s1 > 5e9; // 50 亿份以上的大盘 ETF
 
       if (isBad) {
         skipSplit++;
         continue; // 折算日：与 deep 流程一致，跳过
       }
       if (tencentUsed && bigJump) {
-        skipInsurance++; // 腾讯复权价看不见折算，用份额突变保险兜住
-        continue;
+        skipInsurance++;
+        continue; // 腾讯复权价看不见折算，用份额突变保险兜住
+      }
+      if (bigFund && bigJump) {
+        skipInsurance++;
+        continue; // 大盘 ETF 单日份额变 30% 只可能是拆分（真实申购不会让 515880 这种
+                  // 260 亿份的单日翻倍），守恒匹配漏检的（比例非整数）在这里兜住
       }
       amt += (s2 - s1) * price;
     }
