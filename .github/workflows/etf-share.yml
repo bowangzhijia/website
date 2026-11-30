@@ -28,6 +28,14 @@ on:
         description: '深度回溯天数（如 250，留空则正常抓取）'
         required: false
         default: ''
+      from:
+        description: '回溯起始日期（可选，如 2025-11-18）'
+        required: false
+        default: ''
+      to:
+        description: '回溯结束日期（可选，如 2026-02-28）'
+        required: false
+        default: ''
   # 允许外部定时器触发（cron-job.org 之类）。
   # GitHub 自己的 schedule 延迟能到几小时，靠它做"晚上轮询"没意义，
   # 所以真正的轮询交给外部，GitHub 只负责执行抓取。
@@ -65,7 +73,10 @@ jobs:
           # 请求量大，只在深交所未限流时跑）
           if [ -n "${{ github.event.inputs.deep }}" ]; then
             echo "深度回溯 ${{ github.event.inputs.deep }} 天"
-            node scripts/etf-share.mjs --deep=${{ github.event.inputs.deep }}
+            node scripts/etf-share.mjs --deep=${{ github.event.inputs.deep }} ${{ github.event.inputs.from && format('--from={0}', github.event.inputs.from) || '' }} ${{ github.event.inputs.to && format('--to={0}', github.event.inputs.to) || '' }}
+          elif [ -n "${{ github.event.inputs.from }}" ] && [ -n "${{ github.event.inputs.to }}" ]; then
+            echo "分段回溯 ${{ github.event.inputs.from }} ~ ${{ github.event.inputs.to }}"
+            node scripts/etf-share.mjs --from=${{ github.event.inputs.from }} --to=${{ github.event.inputs.to }}
           elif [ -n "${{ github.event.schedule }}" ]; then
           case "${{ github.event.schedule }}" in
             # 20:30 是当晚主时段，走正常模式（抓不到就退出，等后面几次）
