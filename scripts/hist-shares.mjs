@@ -35,6 +35,7 @@ for (const a of process.argv.slice(2)) {
   if (a.startsWith('--to=')) args.to = a.slice(5);
   if (a.startsWith('--limit=')) args.limit = Number(a.slice(8)) || 0;
   if (a === '--sz-only') args.szOnly = true;
+  if (a.startsWith('--dates=')) args.dates = a.slice(8).split(',');
 }
 
 // 自包含：不 import etf-share.mjs（它底部直接跑 main，被 import 会触发主流程）
@@ -127,7 +128,7 @@ const ALL_DATES = hist.dates;
 // 回溯起点：2021-01-01（更早的行业 ETF 几乎不存在，抓了也是空的）
 const START = args.from || '2021-01-01';
 const END = args.to || ALL_DATES[ALL_DATES.length - 1];
-const TARGET_DATES = ALL_DATES.filter((d) => d >= START && d <= END);
+const TARGET_DATES = args.dates ? args.dates.filter(Boolean) : ALL_DATES.filter((d) => d >= START && d <= END);
 
 // 按月分组
 const byMonth = new Map();
