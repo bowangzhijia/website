@@ -1788,13 +1788,25 @@ async function flowsFromExchange(bars, fromDate, toDate, industrySets = null) {
     await sleep(200);
   }
 
-  console.log(`   深市按代码抓取（${szCodes.length} 只）…`);
+  /*
+   * 深市按日全市场抓取——不要改成按代码查（txtDm）！
+   * 按代码查历史今天实测会被深交所快速限流（三个 IP 全试过，1500 请求级必封）；
+   * 按日全市场查（日常抓取天天跑的模式）耐受性高得多。
+   * 每天一次全市场（约 55 页），然后过滤出篮子里的深市代码。
+   */
+  console.log(`   深市按日抓取（${dates.length} 天全市场）…`);
   let szHit = 0;
-  for (const code of szCodes) {
-    const m = await fetchSzseHistory(code, from, to);
-    if (m.size) szHit++;
-    for (const [d, s] of m) put(code, d, s);
-    await sleep(500);
+  for (let i = 0; i < dates.length; i++) {
+    const map = await fetchSzseShares(dates[i]);
+    let hit = 0;
+    for (const [code, v] of map) {
+      if (!inBasket.has(code)) continue;
+      put(code, dates[i], v.share);
+      hit++;
+    }
+    if (hit > 0) szHit++;
+    if ((i + 1) % 10 === 0) console.log(`     深市 ${i + 1}/${dates.length}`);
+    await sleep(400);
   }
 
   // 深市全挂的时候，沪市数据照抓，算出来的 flow 会系统性偏小。
