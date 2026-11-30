@@ -1,11 +1,14 @@
 /**
- * 用 hist-shares 分片重算行业历史流（修复折算伪影）。
+ * 用 hist-shares 分片重算行业历史流（完整折算检测版）。
  *
- * 背景：deep 回溯时某 ETF 份额拆分（如 588200 七月 1:3 拆分，份额 +209%）
- * 配上前复权价格在 K 线上不可见，折算检测漏检 → 产生了单日 +1115 亿的假流入。
+ * 方法与 etf-share.mjs 的 deep 流程完全一致：
+ *   价格：新浪优先（不复权，折算跳变可见）→ 腾讯前复权兜底
+ *   检测：splitWindow（份额比值 × 价格比值 ≈ 1 = 市值守恒）标出折算日
+ *   计算：份额增量 × 当日价，折算日和「腾讯价格 + 份额突变」的日期跳过
  *
- * 修复规则：单只 ETF 单日的贡献超过 100 亿（|份额变化 × 价格|）视为折算/异常伪影，
- * 直接跳过。真实的单只 ETF 申赎一天不可能到这个量级。
+ * 背景：deep 回溯时 588200 七月拆分，当天新浪接口恰好失败、落到腾讯前复权，
+ *       拆分在价格上不可见 → 折算漏检 → 单日 +1115 亿假流入。
+ *       本脚本对腾讯价格的成分加份额突变保险（>30%），双保险堵住这类漏检。
  *
  * 命令：node scripts/rebuild-industry.mjs
  */
@@ -19,10 +22,106 @@ const HS_DIR = join(ROOT, 'src', 'data', 'etf-share', 'hist-shares');
 const HIST_PATH = join(ROOT, 'src', 'data', 'etf-share', 'history.json');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
-const SINGLE_DAY_CAP = 1e10; // 单只单日 100 亿，超过视为折算伪影
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
+const H_SSE = { 'User-Agent': UA, Referer: 'https://www.sse.com.cn/', Origin: 'https://www.sse.com.cn' };
+const H_SZSE_FUND = { 'User-Agent': UA, Referer: 'https://fund.szse.cn/' };
+const SINA_H = { 'User-Agent': UA, Referer: 'https://finance.sina.com.cn/' };
 
-// ---- 行业成分（与 etf-share.mjs 的 computeIndustrySets 同一套规则）----
+const toShares = (v) => {
+  const n = Number(String(v ?? '').replace(/,/g, ''));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 10000) : 0;
+};
+
+async function fetchJson(url, headers, label, tries = 2) {
+  for (let i = 1; i <= tries; i++) {
+    try {
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(25000) });
+      const text = await res.text();
+      if (!text.trim()) throw new Error('空响应体');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return JSON.parse(text);
+    } catch (e) {
+      if (i === tries) return null;
+      await sleep(1500 * i);
+    }
+  }
+  return null;
+}
+
+// ---- 新浪不复权 K 线（折算跳变可见）----
+async function fetchSinaClose(code, from, to) {
+  const sym = `${code.startsWith('15') ? 'sz' : 'sh'}${code}`;
+  const url =
+    'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData' +
+    `?symbol=${sym}&scale=240&ma=no&datalen=4000`;
+  const rows = await fetchJson(url, SINA_H, `新浪K线 ${code}`);
+  const out = new Map();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const close = Number(r.close);
+    if (r.day >= from && r.day <= to && Number.isFinite(close) && close > 0) out.set(r.day, close);
+  }
+  return out;
+}
+
+// ---- 腾讯前复权 K 线（兜底）----
+async function fetchTencentClose(code, from, to) {
+  const market = code.startsWith('5') || code.startsWith('6') ? 'sh' : 'sz';
+  const url =
+    `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${market}${code},day,${from},${to},650,qfq`;
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
+    const j = await res.json();
+    const d = j?.data?.[market + code];
+    const arr = d?.qfqday || d?.day || [];
+    const map = new Map();
+    for (const r of arr) if (r[0] && r[2]) map.set(r[0], Number(r[2]));
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
+async function fetchEtfClose(code, from, to) {
+  const sina = await fetchSinaClose(code, from, to);
+  if (sina.size > 0) return { map: sina, sina: true };
+  return { map: await fetchTencentClose(code, from, to), sina: false };
+}
+
+// ---- splitWindow：与 etf-share.mjs 同款折算检测 ----
+function splitWindow(pxMap, sharesOfCode, dates) {
+  const bad = new Set();
+  const pxDates = dates.filter((d) => pxMap.get(d));
+  const jumps = [];
+  for (let j = 1; j < pxDates.length; j++) {
+    const p0 = pxMap.get(pxDates[j - 1]);
+    const p1 = pxMap.get(pxDates[j]);
+    const r = p1 / p0;
+    if (Math.abs(r - 1) > 0.04) jumps.push({ d: pxDates[j], r });
+  }
+  if (!jumps.length) return bad;
+  for (let i = 1; i < dates.length; i++) {
+    const s0 = sharesOfCode.get(dates[i - 1]);
+    const s1 = sharesOfCode.get(dates[i]);
+    if (!s0 || !s1) continue;
+    const sRatio = s1 / s0;
+    if (Math.abs(sRatio - 1) < 0.08) continue;
+    const end = dates[Math.min(dates.length - 1, i + 3)];
+    for (const jp of jumps) {
+      if (jp.d < dates[i] || jp.d > end) continue;
+      if (Math.abs(sRatio * jp.r - 1) < 0.25) {
+        bad.add(dates[i]);
+        break;
+      }
+    }
+  }
+  return bad;
+}
+
+// ============================================================
+//  主流程
+// ============================================================
+
 const hist = JSON.parse(readFileSync(HIST_PATH, 'utf8'));
 const latest = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'latest.json'), 'utf8'));
 const cfg = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'industries.json'), 'utf8'));
@@ -33,6 +132,7 @@ const AI_KWS = ['人工智能', 'AI', '算力', '大模型'];
 const AI_NOISE = /智能驾驶|智能家居|智能电网|智能汽车/;
 const isAiPure = (n) => AI_KWS.some((k) => n.toUpperCase().includes(k)) && !AI_NOISE.test(n);
 
+// 行业成分（与 etf-share.mjs 的 computeIndustrySets 同规则）
 const wideCodes = new Set(baskets.baskets.filter((b) => !b.industry).flatMap((b) => b.codes));
 const aiCfg = baskets.baskets.find((b) => b.id === 'ai');
 if (aiCfg) {
@@ -52,7 +152,6 @@ for (const hb of baskets.baskets.filter((b) => b.industry)) {
   sets['__' + hb.id] = new Set(hb.codes);
   names['__' + hb.id] = hb.name;
 }
-
 const used = new Set();
 for (const r of latest.rows) {
   if (wideCodes.has(r.c) || !r.sc) continue;
@@ -65,92 +164,99 @@ for (const r of latest.rows) {
     }
   }
 }
-
 const allCodes = new Set();
 for (const s of Object.values(sets)) s.forEach((c) => allCodes.add(c));
-console.log(`行业成分共 ${allCodes.size} 只（26 行业 + ${baskets.baskets.filter((b) => b.industry).length} 个手工篮子）`);
+console.log(`行业成分 ${allCodes.size} 只`);
 
-// ---- hist-shares 分片拼出每日份额 ----
-const dates = hist.industries.dates; // 已有 246 天时间轴
-const hsFiles = existsSync(HS_DIR)
-  ? readdirSync(HS_DIR).filter((f) => f.endsWith('.json') && f !== 'progress.json')
-  : [];
+const dates = hist.industries.dates;
+const from = dates[0];
+const to = dates[dates.length - 1];
 
+// ---- hist-shares 分片拼每日份额 ----
 const shareMap = new Map(); // date -> Map(code -> share)
-for (const f of hsFiles) {
+for (const f of readdirSync(HS_DIR)) {
+  if (!f.endsWith('.json') || f === 'progress.json') continue;
   const j = JSON.parse(readFileSync(join(HS_DIR, f), 'utf8'));
   for (const [d, row] of Object.entries(j.data || {})) {
     const m = new Map();
     for (const [code, share] of Object.entries(row)) {
-      if (code.startsWith('__')) continue;
-      m.set(code, share);
+      if (!code.startsWith('__')) m.set(code, share);
     }
     shareMap.set(d, m);
   }
 }
-console.log(`hist-shares 覆盖 ${shareMap.size} 天`);
+console.log(`hist-shares 覆盖 ${shareMap.size} 天（行业时间轴 ${dates.length} 天）`);
 
-// ---- 价格：腾讯历史 K 线（不复权！拆分日价格真实下跌，配合份额跳过规则即可）----
-async function fetchTencentClose(code, dates) {
-  const market = code.startsWith('5') || code.startsWith('6') ? 'sh' : 'sz';
-  const url =
-    `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${market}${code},day,${dates[0]},${dates[dates.length - 1]},650,qfq`;
-  try {
-    const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
-    const j = await res.json();
-    const d = j?.data?.[market + code];
-    const arr = d?.qfqday || d?.day || [];
-    const map = new Map();
-    for (const r of arr) {
-      // [date, open, close, high, low, volume]
-      if (r[0] && r[2]) map.set(r[0], Number(r[2]));
-    }
-    return map;
-  } catch {
-    return new Map();
-  }
-}
-
-console.log('抓行业成分历史价格…');
-const px = new Map();
+// ---- 抓价格（新浪优先）+ 折算检测 ----
+console.log('抓行业成分历史价格（新浪优先，腾讯兜底）…');
+const px = new Map(); // code -> priceMap
+const sinaOk = new Set(); // 新浪成功（不复权，splitWindow 可信）的 code
 let done = 0;
 for (const code of allCodes) {
-  px.set(code, await fetchTencentClose(code, dates));
+  const { map, sina } = await fetchEtfClose(code, from, to);
+  px.set(code, map);
+  if (sina) sinaOk.add(code);
   done++;
   if (done % 100 === 0) console.log(`  价格 ${done}/${allCodes.size}`);
-  await sleep(60);
+  await sleep(80);
 }
 
-// ---- 算行业流（含折算伪影过滤）----
+// ---- 折算检测 ----
+const badByCode = new Map();
+let splitCnt = 0;
+let tencentCnt = 0;
+for (const code of allCodes) {
+  // splitWindow 需要单只的「日期→份额」序列（etf-share.mjs 同款签名）
+  const sharesOfCode = new Map();
+  for (const d of dates) {
+    const s = shareMap.get(d)?.get(code);
+    if (s) sharesOfCode.set(d, s);
+  }
+  const bad = splitWindow(px.get(code) || new Map(), sharesOfCode, dates);
+  badByCode.set(code, bad);
+  if (bad.size) splitCnt++;
+  if (!sinaOk.has(code)) tencentCnt++;
+}
+console.log(`检出份额折算：${splitCnt} 只 | 新浪不可用（走腾讯，需份额突变保险）：${tencentCnt} 只`);
+
+// ---- 算行业流 ----
 const flows = {};
-let skipped = 0;
+let skipSplit = 0;
+let skipInsurance = 0;
 for (const [id, codeSet] of Object.entries(sets)) {
   const flow = [];
   for (let i = 1; i < dates.length; i++) {
-    let amt = 0;
     const d1 = dates[i - 1];
     const d2 = dates[i];
+    let amt = 0;
     for (const code of codeSet) {
       const s1 = shareMap.get(d1)?.get(code);
       const s2 = shareMap.get(d2)?.get(code);
       if (!s1 || !s2) continue;
       const price = px.get(code)?.get(d2) || px.get(code)?.get(d1) || 0;
       if (!price) continue;
-      const delta = (s2 - s1) * price;
-      // 折算/异常伪影：单只单日贡献超 100 亿直接跳过
-      if (Math.abs(delta) > SINGLE_DAY_CAP) {
-        skipped++;
+
+      const isBad = badByCode.get(code)?.has(d2);
+      const tencentUsed = !sinaOk.has(code);
+      const bigJump = Math.abs(s2 / s1 - 1) > 0.3; // 份额单日突变 30%+
+
+      if (isBad) {
+        skipSplit++;
+        continue; // 折算日：与 deep 流程一致，跳过
+      }
+      if (tencentUsed && bigJump) {
+        skipInsurance++; // 腾讯复权价看不见折算，用份额突变保险兜住
         continue;
       }
-      amt += delta;
+      amt += (s2 - s1) * price;
     }
     flow.push(Math.round(amt / 1e6) / 100);
   }
   flows[id] = flow;
 }
-console.log(`折算伪影跳过 ${skipped} 条`);
+console.log(`跳过：折算日 ${skipSplit} 条 | 突变保险 ${skipInsurance} 条`);
 
-// ---- 写回 history.json 的 industries ----
+// ---- 写回 ----
 hist.industries = {
   dates: dates.slice(1),
   items: Object.keys(flows).map((id) => ({
@@ -159,12 +265,11 @@ hist.industries = {
     flow: flows[id],
   })),
 };
-
 writeFileSync(HIST_PATH, JSON.stringify(hist));
 mkdirSync(join(ROOT, 'public', 'data', 'etf-share'), { recursive: true });
 writeFileSync(join(ROOT, 'public', 'data', 'etf-share', 'history.json'), JSON.stringify(hist));
 
-// ---- 验证输出 ----
+// ---- 验证 ----
 const semi = hist.industries.items.find((x) => x.name === '半导体');
 const july = hist.industries.dates
   .map((d, i) => ({ d, v: semi.flow[i] }))
@@ -175,5 +280,5 @@ for (const x of july) {
   sum += x.v;
   console.log(`  ${x.d}  ${x.v > 0 ? '+' : ''}${x.v}亿`);
 }
-console.log('7 月合计:', sum.toFixed(1), '亿（修复前 2256.6 亿）');
+console.log('7 月合计:', sum.toFixed(1), '亿（原伪影版 2256.6 / 百亿上限版 573.3）');
 console.log('\n✔ 已写回 history.json（本地+public）');
