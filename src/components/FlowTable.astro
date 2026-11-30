@@ -17,6 +17,7 @@
     <div class="ft__ctl">
       <div class="ft__periods">
         <button class="ft__p" type="button" data-p="day" aria-pressed="true">日</button>
+        <button class="ft__p" type="button" data-p="week" aria-pressed="false">周</button>
         <button class="ft__p" type="button" data-p="month" aria-pressed="false">月</button>
         <button class="ft__p" type="button" data-p="quarter" aria-pressed="false">季</button>
         <button class="ft__p" type="button" data-p="year" aria-pressed="false">年</button>
@@ -133,7 +134,7 @@
       render();
     };
 
-    let period: 'day' | 'month' | 'quarter' | 'year' = 'day';
+    let period: 'day' | 'week' | 'month' | 'quarter' | 'year' = 'day';
     let expanded = false;
 
     const n2 = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
@@ -141,6 +142,12 @@
 
     /** 把日期归到「月 / 季 / 年」的桶里 */
     const bucketOf = (d: string): string => {
+      if (period === 'week') {
+        const dt = new Date(d + 'T00:00:00Z');
+        const day = dt.getUTCDay() || 7; // 周日算 7
+        dt.setUTCDate(dt.getUTCDate() - day + 1); // 回到周一
+        return dt.toISOString().slice(0, 10);
+      }
       if (period === 'month') return d.slice(0, 7);
       if (period === 'year') return d.slice(0, 4);
       if (period === 'quarter') {
@@ -218,7 +225,7 @@
       const csv = toCSV();
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
-      const tag = period === 'day' ? '每日' : period === 'month' ? '每月' : period === 'quarter' ? '每季' : '每年';
+      const tag = period === 'day' ? '每日' : period === 'week' ? '每周' : period === 'month' ? '每月' : period === 'quarter' ? '每季' : '每年';
       a.href = URL.createObjectURL(blob);
       a.download = `ETF资金流_${tag}_${dates[dates.length - 1] || ''}.csv`;
       document.body.appendChild(a);
