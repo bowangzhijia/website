@@ -92,11 +92,6 @@ jobs:
             node scripts/etf-share.mjs
           fi
 
-      - name: 宽基流净值重算
-        # 把宽基篮子历史流用净值口径重算（申赎按净值成交，比收盘价准），
-        # 同时同步 latest 的宽基当日流入。份额不完整时脚本会自动跳过日期匹配。
-        run: node scripts/rebuild-baskets.mjs || echo '净值重算失败（不阻塞本次提交）'
-
       - name: 提交
         id: commit
         run: |

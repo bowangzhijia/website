@@ -1,0 +1,111 @@
+/**
+ * 把当日快照（latest.json）的流入金额改成净值口径。
+ *
+ * 原来：amt = 份额变化 × 收盘价（有折溢价误差）
+ * 现在：amt = 份额变化 × 当日净值（申赎成交基准）
+ *
+ * 只重算金额字段（rows.amt / baskets / industries / netAmount），份额、价格、结构不动。
+ * 命令：node scripts/latest-nav.mjs
+ */
+
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const LATEST = join(ROOT, 'src', 'data', 'etf-share', 'latest.json');
+const PUB = join(ROOT, 'public', 'data', 'etf-share', 'latest.json');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
+
+const latest = JSON.parse(readFileSync(LATEST, 'utf8'));
+const date = latest.date;
+console.log(`重算 ${date} 的金额为净值口径（${latest.rows.length} 只）`);
+
+async function fetchNav(code, date) {
+  const url = `https://fund.eastmoney.com/pingzhongdata/${code}.js`;
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': UA, Referer: `https://fund.eastmoney.com/${code}.html` },
+      signal: AbortSignal.timeout(20000),
+    });
+    const text = await res.text();
+    const m = text.match(/Data_netWorthTrend\s*=\s*(\[[\s\S]*?\]);/);
+    if (!m) return 0;
+    const arr = JSON.parse(m[1]);
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const d = new Date(arr[i].x + 8 * 3600e3).toISOString().slice(0, 10);
+      if (d === date) return arr[i].y;
+      if (d < date) break;
+    }
+    return 0;
+  } catch {
+    return 0;
+  }
+}
+
+// 1. 抓净值（只对份额有变化的）
+const navByCode = new Map();
+let done = 0;
+for (const r of latest.rows) {
+  if (!r.d) continue;
+  const nav = await fetchNav(r.c, date);
+  if (nav > 0) navByCode.set(r.c, nav);
+  done++;
+  if (done % 100 === 0) console.log(`  净值 ${done}/${latest.rows.filter((x) => x.d).length}（有效 ${navByCode.size}）`);
+  await sleep(60);
+}
+console.log(`净值有效 ${navByCode.size} 只 / 份额有变化 ${latest.rows.filter((x) => x.d).length} 只`);
+
+// 2. 重算 rows.amt（净值优先，缺则保留原值）
+let replaced = 0;
+for (const r of latest.rows) {
+  if (!r.d) continue;
+  const nav = navByCode.get(r.c);
+  if (!nav) continue;
+  r.amt = Math.round(r.d * nav * 100) / 100;
+  replaced++;
+}
+console.log(`rows 金额替换 ${replaced} 只`);
+
+// 3. 聚合 baskets / industries / netAmount
+const amtByCode = new Map(latest.rows.map((r) => [r.c, r.amt || 0]));
+for (const b of latest.baskets || []) {
+  let sum = 0;
+  for (const m of b.members || []) {
+    const a = amtByCode.get(m.c);
+    if (a !== undefined) {
+      m.amt = a;
+      sum += a;
+    }
+  }
+  b.d = Math.round(sum * 100) / 100;
+}
+for (const ind of latest.industries || []) {
+  let sum = 0;
+  for (const m of ind.members || []) {
+    const a = amtByCode.get(m.c);
+    if (a !== undefined) {
+      m.amt = a;
+      sum += a;
+    }
+  }
+  ind.flow = Math.round(sum * 100) / 100;
+}
+latest.netAmount = Math.round(latest.rows.reduce((s, r) => s + (r.amt || 0), 0) * 100) / 100;
+latest.hasPrice = true;
+latest.generatedAt = new Date().toISOString();
+
+writeFileSync(LATEST, JSON.stringify(latest));
+mkdirSync(join(ROOT, 'public', 'data', 'etf-share'), { recursive: true });
+writeFileSync(PUB, JSON.stringify(latest));
+
+console.log('\n重算后:');
+console.log('  netAmount:', latest.netAmount, '亿');
+for (const b of (latest.baskets || []).slice(0, 3)) {
+  console.log(`  篮子 ${b.name}: ${b.d > 0 ? '+' : ''}${b.d} 亿`);
+}
+const semi = (latest.industries || []).find((x) => x.name === '半导体');
+if (semi) console.log(`  半导体: ${semi.flow > 0 ? '+' : ''}${semi.flow} 亿`);
+console.log('\n✔ latest.json 已改为净值口径');

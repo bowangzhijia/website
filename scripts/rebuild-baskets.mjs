@@ -11,7 +11,7 @@
  * 命令：node scripts/rebuild-baskets.mjs
  */
 
-import { existsSync, readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -157,29 +157,4 @@ tail.forEach((d) => {
   const i = hist.flowDates.indexOf(d);
   console.log(`  ${d}  ${hs300.flow[i] > 0 ? '+' : ''}${hs300.flow[i]}亿`);
 });
-// ---- 用净值版 history 同步 latest 的宽基当日流入 ----
-const LATEST_PATH = join(ROOT, 'src', 'data', 'etf-share', 'latest.json');
-if (existsSync(LATEST_PATH)) {
-  const latest = JSON.parse(readFileSync(LATEST_PATH, 'utf8'));
-  const lastIdx = hist.flowDates.indexOf(latest.date);
-  if (lastIdx >= 0) {
-    let synced = 0;
-    for (const lb of latest.baskets || []) {
-      const hb = hist.baskets.find((x) => x.id === lb.id);
-      if (!hb) continue;
-      const v = hb.flow[lastIdx];
-      if (typeof v === 'number') {
-        lb.d = v;
-        synced++;
-      }
-    }
-    writeFileSync(LATEST_PATH, JSON.stringify(latest));
-    const PUBLIC_LATEST = join(ROOT, 'public', 'data', 'etf-share', 'latest.json');
-    if (existsSync(PUBLIC_LATEST)) writeFileSync(PUBLIC_LATEST, JSON.stringify(latest));
-    console.log(`✔ latest 宽基当日流入已同步为净值口径（${synced} 个篮子，${latest.date}）`);
-  } else {
-    console.log(`⚠ latest 日期 ${latest.date} 不在 history 里（等 Actions 补份额后再同步）`);
-  }
-}
-
 console.log('\n✔ 宽基流已用净值重算');
