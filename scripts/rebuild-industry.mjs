@@ -275,6 +275,25 @@ writeFileSync(HIST_PATH, JSON.stringify(hist));
 mkdirSync(join(ROOT, 'public', 'data', 'etf-share'), { recursive: true });
 writeFileSync(join(ROOT, 'public', 'data', 'etf-share', 'history.json'), JSON.stringify(hist));
 
+// ---- 手工篮子的 baskets 流同步为干净版 ----
+// history.json 里 ai/innovation 有两条序列：industries（本脚本算，含完整折算检测）
+// 和 baskets（deep 管线算，守恒匹配会漏检比例非整数的拆分，如 515880 七月 1:2）。
+// 以 industries 为准，按时间轴对齐覆盖 baskets 里的对应篮子。
+const flowDates = hist.flowDates;
+for (const item of hist.industries.items) {
+  const hb = hist.baskets.find((b) => b.id === item.id);
+  if (!hb) continue;
+  // 按日期精确映射（ industries.dates 的首日可能比 flowDates 的行业段晚几天，
+  // 用 index 减法会错位，必须逐日期查）
+  hb.flow = flowDates.map((d) => {
+    const i = hist.industries.dates.indexOf(d);
+    return i >= 0 ? item.flow[i] : hb.flow[flowDates.indexOf(d)] || 0;
+  });
+}
+writeFileSync(HIST_PATH, JSON.stringify(hist));
+writeFileSync(join(ROOT, 'public', 'data', 'etf-share', 'history.json'), JSON.stringify(hist));
+console.log('✔ baskets 里的 ai/innovation 已同步为干净版');
+
 // ---- 验证 ----
 const semi = hist.industries.items.find((x) => x.name === '半导体');
 const july = hist.industries.dates
