@@ -1582,7 +1582,46 @@ function splitWindow(pxMap, sharesOfCode, dates) {
  * 去乘「未复权的份额变化」，折算前的金额会系统性偏小。
  * 新浪返回的是不复权价，折算那天价格会跳变，正好拿来识别折算。
  */
+/**
+ * 东财每日净值（Data_netWorthTrend）。
+ *
+ * 净流入的严格口径是「份额变化 × 当日净值」——申赎按净值成交，收盘价只适合估算
+ * （有折溢价误差）。净值在折算日同样跳变，splitWindow 一样可用。
+ * 注意：接口返回的 x 时间戳要按 UTC+8 换算日期，否则差一天。
+ */
+async function fetchNav(code) {
+  const url = `https://fund.eastmoney.com/pingzhongdata/${code}.js`;
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': UA, Referer: `https://fund.eastmoney.com/${code}.html` },
+      signal: AbortSignal.timeout(25000),
+    });
+    const text = await res.text();
+    const m = text.match(/Data_netWorthTrend\s*=\s*(\[[\s\S]*?\]);/);
+    if (!m) return new Map();
+    const arr = JSON.parse(m[1]);
+    const map = new Map();
+    for (const r of arr) {
+      const d = new Date(r.x + 8 * 3600e3).toISOString().slice(0, 10);
+      if (r.y > 0) map.set(d, r.y);
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * 历史价格/净值：净值优先（申赎成交基准），新浪不复权兜底（折算跳变可见），腾讯兜底。
+ */
 async function fetchEtfClose(code, from, to) {
+  const nav = await fetchNav(code);
+  if (nav.size > 0) {
+    // 净值偶有缺日，用新浪价格补齐
+    const sina = await fetchSinaClose(code, from, to);
+    for (const [d, v] of sina) if (!nav.has(d)) nav.set(d, v);
+    return nav;
+  }
   const sina = await fetchSinaClose(code, from, to);
   if (sina.size > 0) return sina;
   console.warn(`   新浪拿不到 ${code} 的价格，换腾讯（价格是复权的，折算日可能不准）`);

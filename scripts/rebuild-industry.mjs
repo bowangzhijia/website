@@ -49,6 +49,32 @@ async function fetchJson(url, headers, label, tries = 2) {
   return null;
 }
 
+// ---- 东财每日净值（申赎的真实成交基准，优先）----
+// 净流入的严格口径是 份额变化 × 当日净值（赎回/申购按净值成交），
+// 收盘价只适合估算（有折溢价误差）。净值在折算日同样跳变，splitWindow 一样可用。
+async function fetchNav(code) {
+  const url = `https://fund.eastmoney.com/pingzhongdata/${code}.js`;
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': UA, Referer: `https://fund.eastmoney.com/${code}.html` },
+      signal: AbortSignal.timeout(25000),
+    });
+    const text = await res.text();
+    const m = text.match(/Data_netWorthTrend\s*=\s*(\[[\s\S]*?\]);/);
+    if (!m) return new Map();
+    const arr = JSON.parse(m[1]);
+    const map = new Map();
+    for (const r of arr) {
+      // x 是 UTC 时间戳，净值日期要按 UTC+8 换算，否则差一天
+      const d = new Date(r.x + 8 * 3600e3).toISOString().slice(0, 10);
+      if (r.y > 0) map.set(d, r.y);
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
 // ---- 新浪不复权 K 线（折算跳变可见）----
 async function fetchSinaClose(code, from, to) {
   const sym = `${code.startsWith('15') ? 'sz' : 'sh'}${code}`;
@@ -83,8 +109,18 @@ async function fetchTencentClose(code, from, to) {
 }
 
 async function fetchEtfClose(code, from, to) {
+  // 1) 净值优先（申赎按净值成交，口径最准）
+  const nav = await fetchNav(code);
+  if (nav.size > 0) {
+    // 净值可能有缺日，用价格补齐缺的日期
+    const sina = await fetchSinaClose(code, from, to);
+    for (const [d, v] of sina) if (!nav.has(d)) nav.set(d, v);
+    return { map: nav, sina: true };
+  }
+  // 2) 新浪不复权
   const sina = await fetchSinaClose(code, from, to);
   if (sina.size > 0) return { map: sina, sina: true };
+  // 3) 腾讯兜底
   return { map: await fetchTencentClose(code, from, to), sina: false };
 }
 
