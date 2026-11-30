@@ -13,6 +13,7 @@
 <section class="ft" data-flowtable>
   <div class="ft__head">
     <h3 class="ft__ttl">资金明细</h3>
+    <p class="ft__note">口径：净流入 = 份额变化 × 当日净值（申赎按净值成交，价格涨跌不计入）；份额折算/拆分日已剔除；<a href="/columns/etf-boduan-wang/" data-noop="1">数据说明</a></p>
     <div class="ft__picks" data-picks></div>
     <div class="ft__ctl">
       <div class="ft__periods">
@@ -302,6 +303,13 @@
     align-items: center;
     gap: 10px;
     margin-bottom: 12px;
+  }
+
+  .ft__note {
+    margin: 4px 0 0;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
   }
 
   .ft__ttl {
