@@ -136,7 +136,7 @@ for (const d of TARGET_DATES) {
   if (!byMonth.has(m)) byMonth.set(m, []);
   byMonth.get(m).push(d);
 }
-const MONTHS = [...byMonth.keys()].sort();
+const MONTHS = [...byMonth.keys()].sort().reverse(); // 新→旧：最近的数据先抓，用户能先回测近期
 
 mkdirSync(OUT_DIR, { recursive: true });
 const progPath = join(OUT_DIR, 'progress.json');
@@ -161,6 +161,7 @@ for (const month of MONTHS) {
   // ---- 沪市 ----
   if (!args.szOnly && !doneSh(month)) {
     console.log(`[${month}] 沪市 ${days.length} 天…`);
+    let shOk = true;
     for (const d of days) {
       if (slice.data[d]?.__sh) continue;
       try {
@@ -174,11 +175,13 @@ for (const month of MONTHS) {
         slice.data[d] = row;
         await sleep(150);
       } catch (e) {
+        shOk = false;
         console.warn(`  沪市 ${d} 失败（重跑本命令会补）: ${e.message}`);
         await sleep(3000);
       }
     }
-    prog.done[month] = { ...(prog.done[month] || {}), sh: true };
+    if (shOk) prog.done[month] = { ...(prog.done[month] || {}), sh: true };
+    else prog.done[month] = { ...(prog.done[month] || {}), shPartial: true };
     saveProg();
     processed++;
   }
@@ -186,6 +189,7 @@ for (const month of MONTHS) {
   // ---- 深市 ----
   if (!doneSz(month)) {
     console.log(`[${month}] 深市 ${days.length} 天（每天约 55 页，稍慢）…`);
+    let szOk = true;
     for (const d of days) {
       const row = slice.data[d] || {};
       if (row.__sz) continue;
@@ -199,11 +203,13 @@ for (const month of MONTHS) {
         slice.data[d] = row;
         await sleep(200);
       } catch (e) {
+        szOk = false;
         console.warn(`  深市 ${d} 失败（重跑本命令会补）: ${e.message}`);
         await sleep(3000);
       }
     }
-    prog.done[month] = { ...(prog.done[month] || {}), sz: true };
+    if (szOk) prog.done[month] = { ...(prog.done[month] || {}), sz: true };
+    else prog.done[month] = { ...(prog.done[month] || {}), szPartial: true };
     saveProg();
     processed++;
   }
