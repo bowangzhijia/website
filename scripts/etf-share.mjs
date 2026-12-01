@@ -1256,6 +1256,23 @@ function writeLatest(date, { prev, rows }, dates) {
       .sort((a, b) => b.d - a.d),
   };
 
+  // 数据完整性校验：深市大面积缺失 / 篮子全部成员无份额时报警（不静默丢数据）
+  {
+    const integrity = [];
+    const szCount = rows.filter((r) => r.market === 'sz' || /^(15|16)/.test(r.code)).length;
+    if (szCount < 400) integrity.push(`深市只有 ${szCount} 条（正常 700+），可能抓取失败`);
+    for (const b of allBaskets) {
+      if (b.members.length >= 5 && b.members.every((m) => !(m.share > 0))) {
+        integrity.push(`${b.name} 全部 ${b.members.length} 只成员无份额`);
+      }
+    }
+    if (integrity.length) {
+      console.error('⚠ 数据完整性异常：');
+      integrity.forEach((a) => console.error('  - ' + a));
+      out.integrity = integrity;
+    }
+  }
+
   writeIfChanged(join(DATA_DIR, 'latest.json'), out, ['generatedAt']);
   console.log(`   ✔ 已更新 latest.json（${out.rows.length} 行）`);
 }
