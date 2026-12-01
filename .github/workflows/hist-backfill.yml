@@ -1,0 +1,105 @@
+# 手动补抓历史份额（深市/沪市分开可补），补完顺带重算并部署。
+#
+# 存在的理由：深交所对住宅 IP 和境外 IP 是抽签式限流——本机被限时
+# 一条命令跑不动，但 GitHub 的出口 IP 往往是通的（日常任务天天跑成功）。
+# 所以把「补历史」这件事也放到 Actions 上，用一个按钮解决。
+#
+# 为什么提交、构建、部署必须同一个 job：GITHUB_TOKEN 推的提交不会
+# 再触发 deploy.yml，只提交不构建的话数据上不了线。
+
+name: 历史份额补抓
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: '起始日期（含）'
+        required: true
+        default: '2021-11-01'
+      to:
+        description: '结束日期（含）'
+        required: true
+        default: '2026-10-12'
+      market:
+        description: '补哪个市场'
+        type: choice
+        options:
+          - sz-only
+          - sh-only
+          - both
+        default: sz-only
+      rebuild:
+        description: '补完重算宽基+行业序列'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hist-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: 补抓份额
+        run: |
+          FLAG=""
+          case "${{ github.event.inputs.market }}" in
+            sz-only) FLAG="--sz-only" ;;
+            sh-only) FLAG="--sh-only" ;;
+          esac
+          node scripts/hist-shares.mjs $FLAG \
+            --from=${{ github.event.inputs.from }} \
+            --to=${{ github.event.inputs.to }}
+
+      - name: 重算宽基与行业序列
+        if: github.event.inputs.rebuild == 'true'
+        run: |
+          node scripts/rebuild-baskets.mjs
+          node scripts/rebuild-industry.mjs
+
+      - name: 提交
+        id: commit
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "没有变化（该区间本来就齐了）"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "补历史份额 ${{ github.event.inputs.from }} ~ ${{ github.event.inputs.to }}（${{ github.event.inputs.market }}）"
+          git pull --rebase --autostash origin main
+          git push origin main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: 安装依赖
+        if: steps.commit.outputs.changed == 'true'
+        run: npm ci
+
+      - name: 构建网站
+        if: steps.commit.outputs.changed == 'true'
+        run: npm run build
+
+      - name: 部署到 Cloudflare Pages
+        if: steps.commit.outputs.changed == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name bowangzhijia
