@@ -273,7 +273,13 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
   .hs td {
     padding: 6px 8px;
     border-bottom: 1px solid var(--line);
+    border-right: 1px solid var(--line);
     text-align: right;
+  }
+
+  .hs th:last-child,
+  .hs td:last-child {
+    border-right: none;
   }
 
   .hs thead th {
@@ -300,6 +306,10 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
   .hs__cell {
     min-width: 52px;
     font-variant-numeric: tabular-nums;
+  }
+
+  .hs tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--bg) 94%, var(--line) 6%);
   }
 
   .hs__d {
