@@ -230,7 +230,7 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     padding: 2px;
     border-radius: 8px;
     background: var(--bg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border);
   }
 
   .hs__p {
@@ -257,7 +257,7 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
 
   .hs__wrap {
     overflow-x: auto;
-    border: 1px solid var(--line);
+    border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--bg);
   }
@@ -272,8 +272,8 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
   .hs th,
   .hs td {
     padding: 6px 8px;
-    border-bottom: 1px solid var(--line);
-    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
     text-align: right;
   }
 
@@ -309,7 +309,7 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
   }
 
   .hs tbody tr:nth-child(even) td {
-    background: color-mix(in srgb, var(--bg) 94%, var(--line) 6%);
+    background: color-mix(in srgb, var(--bg) 94%, var(--border) 6%);
   }
 
   .hs__d {
@@ -327,7 +327,7 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
   .hs tfoot td {
     font-weight: 600;
     border-bottom: none;
-    border-top: 2px solid var(--line);
+    border-top: 2px solid var(--border);
   }
 
   .hs__sum {
