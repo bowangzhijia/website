@@ -53,11 +53,14 @@ const items = [];
 for (const c of hs300.codes) {
   const r = snapMap.get(c);
   if (!r) continue;
+  // series = 每日 Δ份额（用于看申赎规模）；shares = 当日绝对份额（用于判断这笔申赎相对盘子有多大）
   const series = [];
+  const shares = [];
   for (let i = 1; i < dates.length; i++) {
     const s1 = shareMap.get(dates[i - 1])?.get(c);
     const s2 = shareMap.get(dates[i])?.get(c);
     series.push(s1 && s2 ? Math.round(((s2 - s1) / 1e8) * 100) / 100 : null);
+    shares.push(s2 ? Math.round((s2 / 1e8) * 100) / 100 : null);
   }
   const lastShare = shareMap.get(dates[dates.length - 1])?.get(c);
   if (!series.some((v) => v !== null)) continue;
@@ -68,6 +71,7 @@ for (const c of hs300.codes) {
     s: lastShare ? Math.round((lastShare / 1e8) * 100) / 100 : null,
     px: r.px,
     series,
+    shares,
   });
 }
 items.sort((a, b) => (b.scale || 0) - (a.scale || 0));

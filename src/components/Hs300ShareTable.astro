@@ -2,9 +2,11 @@
 /**
  * 沪深300 ETF 份额追踪表（日/周/月/季/年五档）。
  *
- * 行 = 周期（默认日，新的在上），列 = 一只 ETF，格子是期内份额变化合计（亿份）——
- * 申购为正（红），赎回为负（绿）。判断主力进场看大 ETF 的绝对份额变化。
- * 行列方向与「资金明细」（FlowTable）一致：时间往下走，品种往右排。
+ * 行 = 周期（默认日，新的在上），列 = 一只 ETF。
+ * 每格两行：上面是当天（或期末）的份额存量，下面是期内净申赎——
+ * 只看变化看不出「大规模」是多大，必须对上盘子：同样 -2 亿份，
+ * 对 500 亿份的 ETF 是擦伤，对 3 亿份的 ETF 就是腰斩。
+ * 行列方向与「资金明细」一致：时间往下走，品种往右排。
  *
  * 数据来自 shares-hs300.json（只读，不影响其他模块）；周期切换由前端完成。
  */
@@ -17,6 +19,7 @@ interface Item {
   s: number | null;
   px: number | null;
   series: (number | null)[];
+  shares?: (number | null)[];
 }
 
 const rawDates = shares.dates as string[]; // 升序
@@ -36,8 +39,8 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
     </div>
   </div>
   <p class="hs__sub">
-    每格为期内份额变化合计（亿份），<span class="hs-up">红=申购</span> / <span class="hs-down">绿=赎回</span>。
-    大 ETF 连续大额申购通常是主力进场信号。
+    每格上排是期末份额（亿份），下排是期内净申赎（亿份）：<span class="hs-up">红=申购</span> /
+    <span class="hs-down">绿=赎回</span>。同一笔申赎对大盘子是零头、对小盘子可能是腰斩，要对着份额看。
   </p>
 
   <div class="hs__wrap">
@@ -57,8 +60,9 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
 
   <p class="hs__note">
     口径：份额来自交易所官网每日披露，单位为亿份；正数为净申购、负数为净赎回。
-    周/月/季/年 = 期内每日份额变化合计（单只 ETF 的份额可跨时间累加）。
-    前 3 大合计 = 华泰柏瑞 + 易方达 + 华夏，它们的绝对份额变化才是"主力"判断依据。
+    周/月/季/年 = 期内每日份额变化合计（单只 ETF 的份额可跨时间累加），份额取期末那天。
+    鼠标停在格子上能看到「申赎 / 期初份额」的变化率。
+    前 3 大合计只合金额方向的变化，份额本身不能跨 ETF 相加（每份净值不同）。
   </p>
 </section>
 
@@ -67,7 +71,15 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
 
   interface Payload {
     dates: string[];
-    items: { c: string; n: string; scale: number; s: number | null; px: number | null; series: (number | null)[] }[];
+    items: {
+      c: string;
+      n: string;
+      scale: number;
+      s: number | null;
+      px: number | null;
+      series: (number | null)[];
+      shares?: (number | null)[];
+    }[];
   }
 
   function bootHs300() {
@@ -107,7 +119,7 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
       return k;
     };
 
-    /** 返回 { labels: 周期(新→旧), rows: 每只 ETF 一个数组，与 labels 同序 } */
+    /** 返回 { labels, rows, shares }：rows = 期内净申赎合计，shares = 期内最后一个交易日的份额 */
     const aggregate = () => {
       const order: string[] = [];
       const idx = new Map<string, number>();
@@ -118,32 +130,52 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
           order.push(k);
         }
       });
-      const out: number[][] = data.items.map(() => new Array(order.length).fill(0));
+      const sums: number[][] = data.items.map(() => new Array(order.length).fill(0));
+      const last: (number | null)[][] = data.items.map(() => new Array(order.length).fill(null));
       data.dates.forEach((d, i) => {
         const j = idx.get(bucketOf(d))!;
         data.items.forEach((it, r) => {
           const v = it.series[i];
-          if (v != null) out[r][j] += v;
+          if (v != null) sums[r][j] += v;
+          const sh = it.shares?.[i];
+          if (sh != null) last[r][j] = sh;
         });
       });
-      return { labels: order.reverse(), rows: out.map((r) => r.reverse()) };
+      return {
+        labels: order.reverse(),
+        rows: sums.map((r) => r.reverse()),
+        shares: last.map((r) => r.reverse()),
+      };
     };
 
-    const cellHtml = (v: number, sum = false) => {
-      const val = Math.round((v || 0) * 10) / 10;
+    /** 一格两排：上排份额存量（灰），下排净申赎（红绿） */
+    const cellHtml = (delta: number, share: number | null | undefined, sum = false) => {
+      const val = Math.round((delta || 0) * 10) / 10;
       const tone = val === 0 ? '' : val > 0 ? 'hs-up' : 'hs-down';
-      return `<td class="hs__cell ${tone}${sum ? ' hs__sum' : ''}">${
-        val === 0 ? '0' : (val > 0 ? '+' : '') + val.toFixed(1)
-      }</td>`;
+      const base = share == null ? null : Math.round(share * 10) / 10;
+      const pct = base != null && base - val !== 0 ? ((val / (base - val)) * 100).toFixed(1) : null;
+      const tip =
+        base == null
+          ? ''
+          : `份额 ${base.toFixed(1)} 亿份，期间 ${val > 0 ? '+' : ''}${val.toFixed(1)} 亿份${
+              pct ? `（${Number(pct) > 0 ? '+' : ''}${pct}%）` : ''
+            }`;
+      return (
+        `<td class="hs__cell${sum ? ' hs__sum' : ''}"${tip ? ` title="${tip}"` : ''}>` +
+        `<span class="hs__sh">${base == null ? '—' : base.toFixed(1)}</span>` +
+        `<em class="${tone}">${val === 0 ? '0' : (val > 0 ? '+' : '') + val.toFixed(1)}</em>` +
+        `</td>`
+      );
     };
 
     const render = () => {
-      let { labels, rows } = aggregate();
+      let { labels, rows, shares } = aggregate();
       // 框内可以上下滚，行数就不必压到一屏：日给 3 个月、周给半年，月以上全给
       const LIMIT: Record<Period, number> = { day: 60, week: 26, month: 99, quarter: 99, year: 99 };
       const take = LIMIT[period];
       labels = labels.slice(0, take);
       rows = rows.map((r) => r.slice(0, take));
+      shares = shares.map((r) => r.slice(0, take));
 
       theadRow.innerHTML =
         '<th class="hs__date">日期</th>' +
@@ -165,9 +197,9 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
 
       tbody.innerHTML = labels
         .map((l, j) => {
-          const cells = data.items.map((_, i) => cellHtml(rows[i][j])).join('');
+          const cells = data.items.map((_, i) => cellHtml(rows[i][j], shares[i][j])).join('');
           const sum = rows.slice(0, 3).reduce((s, r) => s + (r[j] || 0), 0);
-          return `<tr><td class="hs__date">${labelOf(l)}</td>${cells}${cellHtml(sum, true)}</tr>`;
+          return `<tr><td class="hs__date">${labelOf(l)}</td>${cells}${cellHtml(sum, null, true)}</tr>`;
         })
         .join('');
     };
@@ -338,6 +370,20 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
     min-width: 34px;
     font-variant-numeric: tabular-nums;
     font-size: 11px;
+    line-height: 1.3;
+  }
+
+  /* 上排：份额存量，灰一点；下排：净申赎，红绿 */
+  .hs .hs__sh {
+    display: block;
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  .hs .hs__cell em {
+    display: block;
+    font-style: normal;
+    font-weight: 600;
   }
 
   .hs tbody tr:nth-child(even) td {
