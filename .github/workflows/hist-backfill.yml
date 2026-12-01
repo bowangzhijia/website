@@ -1,8 +1,12 @@
-# 手动补抓历史份额（深市/沪市分开可补），补完顺带重算并部署。
+# 手动/触发式补抓历史份额（深市/沪市分开可补），补完顺带重算并部署。
 #
 # 存在的理由：深交所对住宅 IP 和境外 IP 是抽签式限流——本机被限时
-# 一条命令跑不动，但 GitHub 的出口 IP 往往是通的（日常任务天天跑成功）。
-# 所以把「补历史」这件事也放到 Actions 上，用一个按钮解决。
+# 一条命令跑不动，但 GitHub 的出口 IP 往往是通的。
+#
+# 两种触发方式：
+#   1. Actions 页面 → Run workflow（推荐）
+#   2. 提交 scripts/.backfill-trigger 这个文件（用于没有令牌、只能 push 的场合），
+#      跑完 job 会把它删掉
 #
 # 为什么提交、构建、部署必须同一个 job：GITHUB_TOKEN 推的提交不会
 # 再触发 deploy.yml，只提交不构建的话数据上不了线。
@@ -32,6 +36,9 @@ on:
         description: '补完重算宽基+行业序列'
         type: boolean
         default: true
+  push:
+    paths:
+      - 'scripts/.backfill-trigger'
 
 permissions:
   contents: write
@@ -43,7 +50,7 @@ concurrency:
 jobs:
   backfill:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
 
     steps:
       - name: 拉取代码
@@ -55,49 +62,67 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
+      - name: 探测深交所可达性
+        id: probe
+        run: |
+          URL='https://fund.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=fund_jjgm&TABKEY=tab1&txtStart=2026-06-15&txtEnd=2026-06-15&PAGENO=1'
+          CODE=$(curl -s -o /tmp/probe.json -w '%{http_code}' --max-time 30 \
+            -H 'User-Agent: Mozilla/5.0' -H 'Referer: https://fund.szse.cn/' "$URL" || echo 000)
+          ROWS=$(node -e "try{const j=JSON.parse(require('fs').readFileSync('/tmp/probe.json','utf8'));console.log((j[0].data||[]).length)}catch(e){console.log(0)}")
+          echo "深交所 HTTP=$CODE 条数=$ROWS"
+          echo "$(date -u '+%Y-%m-%d %H:%M UTC') 深交所 HTTP=$CODE 条数=$ROWS" > scripts/backfill-last-run.txt
+          if [ "$CODE" = "200" ] && [ "$ROWS" -gt 0 ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 补抓份额
+        if: steps.probe.outputs.ok == 'true'
         run: |
           FLAG=""
-          case "${{ github.event.inputs.market }}" in
+          case "${{ github.event.inputs.market || 'sz-only' }}" in
             sz-only) FLAG="--sz-only" ;;
             sh-only) FLAG="--sh-only" ;;
           esac
           node scripts/hist-shares.mjs $FLAG \
-            --from=${{ github.event.inputs.from }} \
-            --to=${{ github.event.inputs.to }}
+            --from=${{ github.event.inputs.from || '2021-11-01' }} \
+            --to=${{ github.event.inputs.to || '2026-10-12' }} 2>&1 | tee -a scripts/backfill-last-run.txt
 
       - name: 重算宽基与行业序列
-        if: github.event.inputs.rebuild == 'true'
+        if: steps.probe.outputs.ok == 'true' && (github.event.inputs.rebuild == 'true' || github.event_name == 'push')
         run: |
-          node scripts/rebuild-baskets.mjs
-          node scripts/rebuild-industry.mjs
+          node scripts/rebuild-baskets.mjs 2>&1 | tee -a scripts/backfill-last-run.txt
+          node scripts/rebuild-industry.mjs 2>&1 | tee -a scripts/backfill-last-run.txt
 
       - name: 提交
         id: commit
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 触发文件用完即删，免得下次 push 又跑一遍
+          git rm -q --ignore-unmatch scripts/.backfill-trigger
+          git add -A
           if [ -z "$(git status --porcelain)" ]; then
-            echo "没有变化（该区间本来就齐了）"
+            echo "没有变化"
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "补历史份额 ${{ github.event.inputs.from }} ~ ${{ github.event.inputs.to }}（${{ github.event.inputs.market }}）"
+          git commit -m "补历史份额（${{ github.event.inputs.from || '2021-11-01' }} ~ ${{ github.event.inputs.to || '2026-10-12' }}）"
           git pull --rebase --autostash origin main
           git push origin main
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: 安装依赖
-        if: steps.commit.outputs.changed == 'true'
+        if: steps.commit.outputs.changed == 'true' && steps.probe.outputs.ok == 'true'
         run: npm ci
 
       - name: 构建网站
-        if: steps.commit.outputs.changed == 'true'
+        if: steps.commit.outputs.changed == 'true' && steps.probe.outputs.ok == 'true'
         run: npm run build
 
       - name: 部署到 Cloudflare Pages
-        if: steps.commit.outputs.changed == 'true'
+        if: steps.commit.outputs.changed == 'true' && steps.probe.outputs.ok == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
