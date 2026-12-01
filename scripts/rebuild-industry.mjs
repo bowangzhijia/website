@@ -260,31 +260,38 @@ if (k < 0) {
   process.exit(1);
 }
 
-// 起点从尾部往回扫：连续缺数据超过 2 天就截断，前面那段不纳入。
-// 这样「整月没补全」不会在图上堆一长串 0，而偶发缺一天（含当天没抓）
-// 由 hasData 兜住留 0；等缺口补齐后重跑，序列会自动往前延。
-const MAX_GAP_DAYS = 2;
+// 只保留真有数据的日子：深市整段没抓到的日期直接不纳入时间轴。
+// 以前是留 0，结果图上「创业板指」连续 10 个月是 0——看着像没资金，
+// 其实是我们没有深市数据，比缺一段更误导。缺口补齐后重跑会自动接回去。
+// 连续不足 20 天的小岛（零星几天有深市）也去掉，免得在月度表里冒出孤零零一行。
+const MIN_RUN = 20;
 const axisAll = FLOW_DATES.slice(k);
-let end = axisAll.length - 1;
-while (end > 0 && !hasData(axisAll[end])) end--; // 末尾没数据的日子不算终点
-let start = end;
-let miss = 0;
-for (let i = end; i >= 0; i--) {
-  if (hasData(axisAll[i])) {
-    start = i;
-    miss = 0;
-  } else if (++miss > MAX_GAP_DAYS) break;
+const runs = [];
+let run = [];
+for (const d of axisAll) {
+  if (hasData(d)) run.push(d);
+  else if (run.length) {
+    runs.push(run);
+    run = [];
+  }
 }
+if (run.length) runs.push(run);
+const dates = runs.filter((r) => r.length >= MIN_RUN).flat();
+const droppedDays = axisAll.length - dates.length;
 
-const dates = axisAll.slice(start, end + 1);
-const covered = dates.filter(hasData).length;
-const droppedDays = start;
+// 时间轴不连续了，所以增量必须按交易日历判断相邻，不能靠数组下标
+const calIdx = new Map(hist.dates.map((d, i) => [d, i]));
+const adjacent = (a, b) => {
+  const ia = calIdx.get(a);
+  const ib = calIdx.get(b);
+  return ia !== undefined && ib !== undefined && ib - ia === 1;
+};
 
 const from = dates[0];
 const to = dates[dates.length - 1];
 console.log(
-  `hist-shares 覆盖 ${shareMap.size} 天 → 行业时间轴 ${from} ~ ${to}（${dates.length} 个交易日，有数据 ${covered} 天` +
-    (droppedDays ? `，起点后移 ${droppedDays} 天：前面缺口太多` : '') +
+  `hist-shares 覆盖 ${shareMap.size} 天 → 行业时间轴 ${from} ~ ${to}（${dates.length} 个交易日` +
+    (droppedDays ? `，剔除缺深市的 ${droppedDays} 天` : '') +
     '）'
 );
 
@@ -330,8 +337,9 @@ for (const [id, codeSet] of Object.entries(sets)) {
   for (let i = 1; i < dates.length; i++) {
     const d1 = dates[i - 1];
     const d2 = dates[i];
-    // 前一天或当天缺数据就留 0：跨多天的差值当单日流入会造出巨额假信号
-    if (!hasData(d1) || !hasData(d2)) {
+    // 时间轴被剔除过缺口，这里必须按交易日历验证相邻：
+    // 跨多天的差值当单日流入会造出巨额假信号
+    if (!adjacent(d1, d2)) {
       flow.push(0);
       if (id === Object.keys(sets)[0]) gapDays++;
       continue;

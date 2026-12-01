@@ -116,12 +116,19 @@
       }
 
       const hasInd = chosen.some((c) => c.kind === 'industry');
-      // 混选时统一裁到行业那段（行业从 2021 年起），否则宽基用完整历史
+      // 混选时统一裁到行业那段，否则宽基用完整历史。
+      // 行业序列可能缺整段（深市没抓到），不能靠尾部偏移对齐，必须按日期查
       if (hasInd) {
         dates = indDates;
-        const off = broadDates.length - indDates.length;
+        const pos = new Map(broadDates.map((d, i) => [d, i]));
         names = chosen.map((c) => c.name);
-        cols = chosen.map((c) => (c.kind === 'industry' ? c.flow.slice(-indDates.length) : c.flow.slice(off < 0 ? 0 : off)));
+        cols = chosen.map((c) => {
+          if (c.kind === 'industry') return c.flow.slice(-indDates.length);
+          return indDates.map((d) => {
+            const i = pos.get(d);
+            return i === undefined ? 0 : c.flow[i] || 0;
+          });
+        });
         if (dates.length < 120 && (period === 'quarter' || period === 'year')) {
           period = 'month';
           pbtns.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.p === 'month')));
