@@ -31,6 +31,17 @@
 6. **敏感信息不要写进仓库。** 本仓库是公开的，密码/密钥一律走 GitHub Secrets
    或环境变量，不要出现在任何被跟踪的文件里。
 
+## 数据恢复（重要）
+
+- **每天的快照提交都在 git 里**。某天份额缺失时，先想到从历史恢复，不要直接说补不了：
+  ```
+  node scripts/restore-day.mjs 2026-11-27   # 从 git 历史找该日快照，补进 hist-shares
+  node scripts/rebuild-baskets.mjs          # 宽基重算
+  node scripts/rebuild-industry.mjs         # 行业重算
+  ```
+- 深交所/东财限流导致的抓取失败，优先用 git 历史兜底，其次等解封。
+- 抓取失败会静默跳过——writeLatest 有完整性校验（深市 <400 条、篮子全空会报警），看到报警先查是不是这类问题。
+
 ## 用户偏好
 
 - 要短、要直接。不要 emoji，不要"受多重因素影响"这类空话。
