@@ -8,26 +8,12 @@
  * 对 500 亿份的 ETF 是擦伤，对 3 亿份的 ETF 就是腰斩。
  * 行列方向与「资金明细」一致：时间往下走，品种往右排。
  *
- * 数据来自 shares-hs300.json（只读，不影响其他模块）；周期切换由前端完成。
+ * 数据在 public/data/etf-share/shares-hs300.json（由 scripts/shares-hs300.mjs 生成），
+ * 3525 天 × 25 只有近 1MB，前端按需拉，不内联进 HTML。
  */
-import shares from '../data/etf-share/shares-hs300.json';
-
-interface Item {
-  c: string;
-  n: string;
-  scale: number;
-  s: number | null;
-  px: number | null;
-  series: (number | null)[];
-  shares?: (number | null)[];
-}
-
-const rawDates = shares.dates as string[]; // 升序
-const rawItems = shares.items as Item[];
-const payload = JSON.stringify({ dates: rawDates, items: rawItems });
 ---
 
-<section class="hs" data-hs300 data-payload={payload}>
+<section class="hs" data-hs300>
   <div class="hs__head">
     <h3 class="hs__ttl">沪深300 ETF 份额追踪</h3>
     <div class="hs__periods">
@@ -82,15 +68,25 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
     }[];
   }
 
-  function bootHs300() {
+  async function bootHs300() {
     const root = document.querySelector<HTMLElement>('[data-hs300]');
     if (!root) return;
-    const data: Payload = JSON.parse(root.dataset.payload || '{}');
-    if (!data.dates?.length) return;
 
     const tbody = root.querySelector<HTMLElement>('[data-tbody]');
     const theadRow = root.querySelector<HTMLElement>('[data-thead]');
     if (!tbody || !theadRow) return;
+
+    // 3525 天 × 25 只，接近 1MB，塞进 data-payload 会把页面撑到 1MB 以上，改成按需拉
+    let data: Payload;
+    try {
+      const res = await fetch('/data/etf-share/shares-hs300.json');
+      if (!res.ok) throw new Error('load failed');
+      data = await res.json();
+    } catch {
+      tbody.innerHTML = '<tr><td colspan="4" class="hs__empty">数据加载失败，刷新重试</td></tr>';
+      return;
+    }
+    if (!data.dates?.length) return;
 
     let period: Period = 'day';
 
@@ -219,10 +215,11 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
     render();
   }
 
+  const start = () => void bootHs300().catch(() => {});
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bootHs300);
+    document.addEventListener('DOMContentLoaded', start);
   } else {
-    bootHs300();
+    start();
   }
 </script>
 

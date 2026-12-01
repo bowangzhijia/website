@@ -62,16 +62,32 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: 探测深交所可达性
+      - name: 探测交易所可达性
         id: probe
         run: |
-          URL='https://fund.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=fund_jjgm&TABKEY=tab1&txtStart=2026-06-15&txtEnd=2026-06-15&PAGENO=1'
-          CODE=$(curl -s -o /tmp/probe.json -w '%{http_code}' --max-time 30 \
-            -H 'User-Agent: Mozilla/5.0' -H 'Referer: https://fund.szse.cn/' "$URL" || echo 000)
-          ROWS=$(node -e "try{const j=JSON.parse(require('fs').readFileSync('/tmp/probe.json','utf8'));console.log((j[0].data||[]).length)}catch(e){console.log(0)}")
-          echo "深交所 HTTP=$CODE 条数=$ROWS"
-          echo "$(date -u '+%Y-%m-%d %H:%M UTC') 深交所 HTTP=$CODE 条数=$ROWS" > scripts/backfill-last-run.txt
-          if [ "$CODE" = "200" ] && [ "$ROWS" -gt 0 ]; then
+          # 顺便探一下上交所和东财：只有深交所不通，说明是深交所那边在拦，
+          # 不是这个 runner 整体上不了网
+          probe() {
+            local name="$1" url="$2" ref="$3" out="$4"
+            local code rows
+            code=$(curl -s -o "$out" -w '%{http_code}' --max-time 30 \
+              -H 'User-Agent: Mozilla/5.0' -H "Referer: $ref" "$url" 2>/dev/null || echo 000)
+            rows=$(node -e "try{const t=require('fs').readFileSync('$out','utf8');const j=JSON.parse(t);const d=j.result||j[0]?.data||[];console.log(d.length)}catch(e){console.log(0)}")
+            echo "$name HTTP=$code 条数=$rows"
+          }
+          {
+            echo "== $(date -u '+%Y-%m-%d %H:%M UTC')"
+            probe '深交所' \
+              'https://fund.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=fund_jjgm&TABKEY=tab1&txtStart=2026-06-15&txtEnd=2026-06-15&PAGENO=1' \
+              'https://fund.szse.cn/' /tmp/sz.json
+            probe '上交所' \
+              'https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L&STAT_DATE=2026-06-15&pageHelp.pageSize=10000&pageHelp.pageNo=1&pageHelp.beginPage=1&pageHelp.cacheSize=1&pageHelp.endPage=1' \
+              'https://www.sse.com.cn/' /tmp/sse.json
+            probe '东财' \
+              'https://fund.eastmoney.com/pingzhongdata/510300.js' \
+              'https://fund.eastmoney.com/' /tmp/em.txt
+          } | tee scripts/backfill-last-run.txt
+          if grep -q '^深交所 HTTP=200' scripts/backfill-last-run.txt && ! grep -q '^深交所 HTTP=200 条数=0' scripts/backfill-last-run.txt; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
             echo "ok=false" >> "$GITHUB_OUTPUT"
