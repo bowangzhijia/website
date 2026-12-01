@@ -39,10 +39,10 @@ on:
   push:
     paths:
       - 'scripts/.backfill-trigger'
-  # 深交所时通时不通，封的时候谁跑都没用。每 6 小时探一次，
+  # 深交所时通时不通，封的时候谁跑都没用。每天探一次，
   # 通了就自动补齐并部署，不用人盯。
   schedule:
-    - cron: '20 */6 * * *'
+    - cron: '20 19 * * *'
 
 permissions:
   contents: write
