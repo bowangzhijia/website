@@ -52,7 +52,24 @@ async function fetchJson(url, headers, label, tries = 2) {
 // ---- 东财每日净值（申赎的真实成交基准，优先）----
 // 净流入的严格口径是 份额变化 × 当日净值（赎回/申购按净值成交），
 // 收盘价只适合估算（有折溢价误差）。净值在折算日同样跳变，splitWindow 一样可用。
+// 700 只 × 全历史，每次重算都重抓太慢 → 当天抓过的存 node_modules/.cache（不进仓库）
+const NAV_CACHE = join(ROOT, 'node_modules', '.cache', 'etf-nav');
+const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+let navHit = 0;
+
 async function fetchNav(code) {
+  const cachePath = join(NAV_CACHE, code + '.json');
+  if (existsSync(cachePath)) {
+    try {
+      const c = JSON.parse(readFileSync(cachePath, 'utf8'));
+      if (c.t === today && c.d) {
+        navHit++;
+        return new Map(Object.entries(c.d));
+      }
+    } catch {
+      /* 坏缓存当没有 */
+    }
+  }
   const url = `https://fund.eastmoney.com/pingzhongdata/${code}.js`;
   try {
     const res = await fetch(url, {
@@ -64,10 +81,18 @@ async function fetchNav(code) {
     if (!m) return new Map();
     const arr = JSON.parse(m[1]);
     const map = new Map();
+    const plain = {};
     for (const r of arr) {
       // x 是 UTC 时间戳，净值日期要按 UTC+8 换算，否则差一天
       const d = new Date(r.x + 8 * 3600e3).toISOString().slice(0, 10);
-      if (r.y > 0) map.set(d, r.y);
+      if (r.y > 0) {
+        map.set(d, r.y);
+        plain[d] = r.y;
+      }
+    }
+    if (map.size) {
+      mkdirSync(NAV_CACHE, { recursive: true });
+      writeFileSync(cachePath, JSON.stringify({ t: today, d: plain }));
     }
     return map;
   } catch {
@@ -94,7 +119,7 @@ async function fetchSinaClose(code, from, to) {
 async function fetchTencentClose(code, from, to) {
   const market = code.startsWith('5') || code.startsWith('6') ? 'sh' : 'sz';
   const url =
-    `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${market}${code},day,${from},${to},650,qfq`;
+    `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${market}${code},day,${from},${to},2000,qfq`;
   try {
     const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
     const j = await res.json();
@@ -204,10 +229,6 @@ const allCodes = new Set();
 for (const s of Object.values(sets)) s.forEach((c) => allCodes.add(c));
 console.log(`行业成分 ${allCodes.size} 只`);
 
-const dates = hist.industries.dates;
-const from = dates[0];
-const to = dates[dates.length - 1];
-
 // ---- hist-shares 分片拼每日份额 ----
 const shareMap = new Map(); // date -> Map(code -> share)
 for (const f of readdirSync(HS_DIR)) {
@@ -221,7 +242,28 @@ for (const f of readdirSync(HS_DIR)) {
     shareMap.set(d, m);
   }
 }
-console.log(`hist-shares 覆盖 ${shareMap.size} 天（行业时间轴 ${dates.length} 天）`);
+
+// 日期轴取自 flowDates 的尾部（宽基用的那条时间轴），不再沿用上一次输出的
+// hist.industries.dates —— 拿上次结果当这次输入，序列起点永远卡在当初那一天。
+// 必须严格是 flowDates 的后缀：FlowTable 混选宽基+行业时按
+// broadDates.length - indDates.length 做偏移，差一天整列数字就错位。
+const FLOW_DATES = hist.flowDates;
+const MIN_CODES = 100; // 覆盖不到 100 只 ETF 的日子不可信
+const hasData = (d) => (shareMap.get(d)?.size || 0) >= MIN_CODES;
+
+const k = FLOW_DATES.findIndex(hasData);
+if (k < 0) {
+  console.error('hist-shares 里没有可用数据，先跑 node scripts/hist-shares.mjs');
+  process.exit(1);
+}
+const dates = FLOW_DATES.slice(k);
+const covered = dates.filter(hasData).length;
+
+const from = dates[0];
+const to = dates[dates.length - 1];
+console.log(
+  `hist-shares 覆盖 ${shareMap.size} 天 → 行业时间轴 ${from} ~ ${to}（${dates.length} 个交易日，其中 ${covered} 天有数据）`
+);
 
 // ---- 抓价格（新浪优先）+ 折算检测 ----
 console.log('抓行业成分历史价格（新浪优先，腾讯兜底）…');
@@ -259,11 +301,18 @@ console.log(`检出份额折算：${splitCnt} 只 | 新浪不可用（走腾讯�
 const flows = {};
 let skipSplit = 0;
 let skipInsurance = 0;
+let gapDays = 0;
 for (const [id, codeSet] of Object.entries(sets)) {
   const flow = [];
   for (let i = 1; i < dates.length; i++) {
     const d1 = dates[i - 1];
     const d2 = dates[i];
+    // 前一天或当天缺数据就留 0：跨多天的差值当单日流入会造出巨额假信号
+    if (!hasData(d1) || !hasData(d2)) {
+      flow.push(0);
+      if (id === Object.keys(sets)[0]) gapDays++;
+      continue;
+    }
     let amt = 0;
     for (const code of codeSet) {
       const s1 = shareMap.get(d1)?.get(code);
@@ -296,7 +345,7 @@ for (const [id, codeSet] of Object.entries(sets)) {
   }
   flows[id] = flow;
 }
-console.log(`跳过：折算日 ${skipSplit} 条 | 突变保险 ${skipInsurance} 条`);
+console.log(`跳过：折算日 ${skipSplit} 条 | 突变保险 ${skipInsurance} 条 | 数据断档 ${gapDays} 个交易日`);
 
 // ---- 写回 ----
 hist.industries = {

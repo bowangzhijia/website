@@ -78,7 +78,7 @@
     /** 选中的品种名，默认全选宽基 */
     const picked = new Set<string>();
 
-    /** 每个品种的数据长度不同（宽基 2600+ 天、行业只有 35 天），混选时按短的对齐 */
+    /** 每个品种的数据长度不同（宽基 2016 年起、行业 2021 年起），混选时按短的对齐 */
     let broadDates: string[] = [];
     let indDates: string[] = [];
 
@@ -93,7 +93,7 @@
         b.type = 'button';
         b.className = 'ft__pick' + (it.kind === 'industry' ? ' ft__pick--ind' : '');
         b.textContent = it.name;
-        b.title = it.kind === 'industry' ? '行业（历史约 35 天）' : '宽基';
+        b.title = it.kind === 'industry' ? `行业（${indDates[0] || ''} 起）` : '宽基';
         paint(b, picked.has(it.name));
         b.addEventListener('click', () => {
           if (picked.has(it.name)) picked.delete(it.name);
@@ -116,7 +116,7 @@
       }
 
       const hasInd = chosen.some((c) => c.kind === 'industry');
-      // 混选时统一裁到行业那段（约 35 天），否则宽基用完整历史
+      // 混选时统一裁到行业那段（行业从 2021 年起），否则宽基用完整历史
       if (hasInd) {
         dates = indDates;
         const off = broadDates.length - indDates.length;
@@ -266,7 +266,7 @@
           picked.add(b.name); // 默认全选宽基
         });
 
-        // 行业序列只回溯到有原始快照的那天（现在 35 天），按规模排序
+        // 行业序列从 hist-shares 起点开始（现在是 2021 年初），按规模排序
         const ind = data.industries;
         if (ind?.items?.length) {
           indDates = ind.dates || [];

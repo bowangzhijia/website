@@ -78,6 +78,10 @@ function sseUrl(date) {
   );
 }
 
+// 覆盖阈值：低于这个条数说明接口没真给数据（403/空响应/限流），不能当成"当天无 ETF"
+const SH_MIN = 100;
+const SZ_MIN = 50;
+
 async function fetchSse(date) {
   const j = await fetchJson(sseUrl(date), H_SSE, `上交所 ${date}`);
   const rows = j?.result || [];
@@ -88,20 +92,26 @@ async function fetchSse(date) {
     if (!code || !share) continue;
     map.set(code, { code, name: String(r.SEC_NAME || '').trim(), market: 'sh', share, type: r.ETF_TYPE || '' });
   }
-  return map;
+  // 沪市 2021 年起每交易日都有 200+ 只 ETF，少于阈值就是抓失败
+  return { map, ok: map.size >= SH_MIN };
 }
 
-async function fetchSzseShares(date) {
+/** 按日抓深市：单日查询 2024 年以前偶发返回 0 条（接口把窗口掐了），失败就放宽成区间再筛当天 */
+async function fetchSzseShares(date, widen = 0) {
+  const start = widen ? addDays(date, -widen) : date;
+  const end = widen ? addDays(date, widen) : date;
   const base =
     'https://fund.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=fund_jjgm' +
-    `&TABKEY=tab1&txtStart=${date}&txtEnd=${date}`;
+    `&TABKEY=tab1&txtStart=${start}&txtEnd=${end}`;
   const first = await fetchJson(`${base}&PAGENO=1`, H_SZSE_FUND, `深交所份额 ${date} p1`);
-  if (!first?.[0]) return new Map();
+  if (!first?.[0]) return { map: new Map(), ok: false };
 
   const pageCount = Number(first[0]?.metadata?.pagecount || 1);
   const map = new Map();
   const take = (rows) => {
     for (const r of rows || []) {
+      // 区间查询会混进前后几天的数据，必须只留当天
+      if (String(r.size_date || '') !== date) continue;
       const code = String(r.fund_code || '').trim();
       const name = String(r.security_short_name || '').trim();
       const share = toShares(r.current_size);
@@ -115,9 +125,15 @@ async function fetchSzseShares(date) {
     const j = await fetchJson(`${base}&PAGENO=${p}`, H_SZSE_FUND, `深交所份额 p${p}`);
     if (!j?.[0]) break;
     take(j[0].data);
-    await sleep(300);
+    await sleep(120);
   }
-  return map;
+  return { map, ok: map.size >= SZ_MIN };
+}
+
+function addDays(date, n) {
+  const t = new Date(date + 'T00:00:00Z');
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
 }
 
 // 交易日历直接用宽基全历史的时间轴（2016 年起）
@@ -140,12 +156,52 @@ for (const d of TARGET_DATES) {
 const MONTHS = [...byMonth.keys()].sort().reverse(); // 新→旧：最近的数据先抓，用户能先回测近期
 
 mkdirSync(OUT_DIR, { recursive: true });
+const fileOf = (m) => join(OUT_DIR, m + '.json');
+/** 扫分片，返回已带 __sh / __sz 标记的日期集合 */
+const monthScan = (m) => {
+  const sh = new Set();
+  const sz = new Set();
+  if (!existsSync(fileOf(m))) return { sh, sz };
+  try {
+    const j = JSON.parse(readFileSync(fileOf(m), 'utf8'));
+    for (const [d, row] of Object.entries(j.data || {})) {
+      if (row?.__sh) sh.add(d);
+      if (row?.__sz) sz.add(d);
+    }
+  } catch {
+    /* 坏文件当成空 */
+  }
+  return { sh, sz };
+};
 const progPath = join(OUT_DIR, 'progress.json');
 const prog = existsSync(progPath) ? JSON.parse(readFileSync(progPath, 'utf8')) : { done: {} };
 const saveProg = () => writeFileSync(progPath, JSON.stringify(prog, null, 2));
 
-const doneSh = (m) => prog.done[m]?.sh === true;
-const doneSz = (m) => prog.done[m]?.sz === true;
+// ---- 进度自检：progress.json 曾经领先于真实数据（2021-11 记着 sh:true 却没文件）。
+//      以分片实际内容为准，对不上就把该月的标记清掉重抓。
+let progFixed = 0;
+for (const [m, flags] of Object.entries(prog.done || {})) {
+  const scan = monthScan(m);
+  const need = (byMonth.get(m) || []).length;
+  const quorum = Math.ceil(need * 0.8);
+  if (flags.sh && (scan.sh.size < quorum || !scan.sh.size)) {
+    delete flags.sh;
+    progFixed++;
+  }
+  if (flags.sz && (scan.sz.size < quorum || !scan.sz.size)) {
+    delete flags.sz;
+    progFixed++;
+  }
+}
+if (progFixed) {
+  saveProg();
+  console.log(`进度自检：${progFixed} 个月份标记与实际分片不符，已重置重抓`);
+}
+
+// 完成判定要看分片实际覆盖，不能只信 progress.json（否则只跑了 2 天的月份会被当成跑完）
+const needOf = (m) => Math.ceil(((byMonth.get(m) || []).length || 1) * 0.8);
+const doneSh = (m) => prog.done[m]?.sh === true && monthScan(m).sh.size >= needOf(m);
+const doneSz = (m) => prog.done[m]?.sz === true && monthScan(m).sz.size >= needOf(m);
 
 console.log(`补抓区间 ${START} ~ ${END}（${TARGET_DATES.length} 个交易日，${MONTHS.length} 个月）`);
 console.log(`沪市缺口 ${MONTHS.filter((m) => !doneSh(m)).length} 个月 | 深市缺口 ${MONTHS.filter((m) => !doneSz(m)).length} 个月`);
@@ -156,61 +212,75 @@ const limit = args.limit || Infinity;
 for (const month of MONTHS) {
   if (processed >= limit) break;
   const days = byMonth.get(month);
-  const file = join(OUT_DIR, month + '.json');
+  const file = fileOf(month);
   const slice = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { month, data: {} };
 
   // ---- 沪市 ----
   if (!args.szOnly && (args.dates || !doneSh(month))) {
     console.log(`[${month}] 沪市 ${days.length} 天…`);
-    let shOk = true;
+    let shFail = 0;
     for (const d of days) {
       if (slice.data[d]?.__sh) continue;
-      try {
-        const map = await fetchSse(d);
-        const row = slice.data[d] || {};
-        for (const [code, v] of map) {
-          if (!v.share) continue;
-          row[code] = v.share;
-        }
-        row.__sh = true;
-        slice.data[d] = row;
-        await sleep(150);
-      } catch (e) {
-        shOk = false;
-        console.warn(`  沪市 ${d} 失败（重跑本命令会补）: ${e.message}`);
-        await sleep(3000);
+      const { map, ok } = await fetchSse(d);
+      if (!ok) {
+        shFail++;
+        console.warn(`  沪市 ${d} 只拿到 ${map.size} 条，判定失败（重跑会补）`);
+        await sleep(2000);
+        continue;
       }
+      const row = slice.data[d] || {};
+      for (const [code, v] of map) {
+        if (!v.share) continue;
+        row[code] = v.share;
+      }
+      row.__sh = true;
+      slice.data[d] = row;
+      await sleep(120);
     }
-    if (shOk) prog.done[month] = { ...(prog.done[month] || {}), sh: true };
-    else prog.done[month] = { ...(prog.done[month] || {}), shPartial: true };
+    // 先落盘再记进度：中途被杀时进度不会跑到数据前面
+    writeFileSync(file, JSON.stringify(slice));
+    if (shFail === 0) prog.done[month] = { ...(prog.done[month] || {}), sh: true };
+    else {
+      prog.done[month] = { ...(prog.done[month] || {}), shPartial: true };
+      console.warn(`  沪市 ${month} 有 ${shFail} 天失败`);
+    }
     saveProg();
     processed++;
   }
 
   // ---- 深市 ----
   if (args.dates || !doneSz(month)) {
-    console.log(`[${month}] 深市 ${days.length} 天（每天约 55 页，稍慢）…`);
-    let szOk = true;
+    console.log(`[${month}] 深市 ${days.length} 天…`);
+    let szFail = 0;
     for (const d of days) {
       const row = slice.data[d] || {};
       if (row.__sz) continue;
-      try {
-        const map = await fetchSzseShares(d);
-        for (const [code, v] of map) {
-          if (!v.share) continue;
-          row[code] = v.share;
-        }
-        row.__sz = true;
-        slice.data[d] = row;
-        await sleep(200);
-      } catch (e) {
-        szOk = false;
-        console.warn(`  深市 ${d} 失败（重跑本命令会补）: ${e.message}`);
-        await sleep(3000);
+      // 单日查询没数据就放宽到 ±5 天区间再筛当天（接口偶尔把一日窗口掐空）
+      let r = await fetchSzseShares(d);
+      if (!r.ok) {
+        const wide = await fetchSzseShares(d, 5);
+        if (wide.ok) r = wide;
       }
+      if (!r.ok) {
+        szFail++;
+        console.warn(`  深市 ${d} 只拿到 ${r.map.size} 条，判定失败（重跑会补）`);
+        await sleep(2000);
+        continue;
+      }
+      for (const [code, v] of r.map) {
+        if (!v.share) continue;
+        row[code] = v.share;
+      }
+      row.__sz = true;
+      slice.data[d] = row;
+      await sleep(150);
     }
-    if (szOk) prog.done[month] = { ...(prog.done[month] || {}), sz: true };
-    else prog.done[month] = { ...(prog.done[month] || {}), szPartial: true };
+    writeFileSync(file, JSON.stringify(slice));
+    if (szFail === 0) prog.done[month] = { ...(prog.done[month] || {}), sz: true };
+    else {
+      prog.done[month] = { ...(prog.done[month] || {}), szPartial: true };
+      console.warn(`  深市 ${month} 有 ${szFail} 天失败`);
+    }
     saveProg();
     processed++;
   }

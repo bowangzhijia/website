@@ -86,10 +86,13 @@ for (const f of readdirSync(HS_DIR)) {
   const j = JSON.parse(readFileSync(join(HS_DIR, f), 'utf8'));
   for (const [d, row] of Object.entries(j.data || {})) {
     const m = new Map();
+    let coverage = 0;
     for (const [code, share] of Object.entries(row)) {
-      if (!code.startsWith('__') && allCodes.has(code)) m.set(code, share);
+      if (code.startsWith('__')) continue;
+      coverage++; // 当天全市场条数：太少说明沪深有一边没抓到，这一天不能用
+      if (allCodes.has(code)) m.set(code, share);
     }
-    if (m.size) shareMap.set(d, m);
+    if (m.size && coverage >= 100) shareMap.set(d, m);
   }
 }
 const hsDates = [...shareMap.keys()].sort();
@@ -109,6 +112,16 @@ for (const code of allCodes) {
 // 每天算宽基流（只覆盖 hist-shares 有份额的日期）
 let updated = 0;
 let skipSplit = 0;
+// 相邻交易日才能相减：中间缺抓的日子（分片缺口）差值跨了多天，
+// 当单日流入写进去就是一个巨额假信号
+const fidx = new Map(hist.flowDates.map((d, i) => [d, i]));
+const adjacent = (a, b) => {
+  const ia = fidx.get(a);
+  const ib = fidx.get(b);
+  return ia !== undefined && ib !== undefined && ib - ia === 1;
+};
+let gapSkip = 0;
+
 for (const b of wide) {
   const flowDates = hist.flowDates;
   // 计算用 hsDates 内的日期序列（连续段）
@@ -117,6 +130,10 @@ for (const b of wide) {
   for (let i = 1; i < hsDates.length; i++) {
     const d1 = hsDates[i - 1];
     const d2 = hsDates[i];
+    if (!adjacent(d1, d2)) {
+      gapSkip++;
+      continue;
+    }
     let amt = 0;
     for (const code of codeSet) {
       const s1 = shareMap.get(d1)?.get(code);
@@ -143,7 +160,7 @@ for (const b of wide) {
     }
   }
 }
-console.log(`覆盖 ${updated} 个篮子日，折算跳过 ${skipSplit} 条`);
+console.log(`覆盖 ${updated} 个篮子日，折算跳过 ${skipSplit} 条，数据断档跳过 ${gapSkip} 处`);
 
 writeFileSync(HIST_PATH, JSON.stringify(hist));
 mkdirSync(join(ROOT, 'public', 'data', 'etf-share'), { recursive: true });
