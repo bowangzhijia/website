@@ -32,6 +32,17 @@ if (!h.flowDates.includes(day)) {
   if (!h.dates.includes(day)) {
     h.dates.push(day);
     h.dates.sort();
+    // K 线同步：从新浪抓上证指数当日 K 线，保证 dates/kline 等长
+    try {
+      const url = 'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh000001&scale=240&ma=no&datalen=10';
+      const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://finance.sina.com.cn/' }, signal: AbortSignal.timeout(15000) });
+      const arr = JSON.parse(await res.text());
+      const k = arr.find((r) => r.day === day);
+      if (k) h.kline.push([k.day, Number(k.open), Number(k.close), Number(k.high), Number(k.low), Number(k.volume)]);
+      else h.kline.push(null);
+    } catch {
+      h.kline.push(null);
+    }
   }
   added.push(`宽基 ${day}`);
 }
