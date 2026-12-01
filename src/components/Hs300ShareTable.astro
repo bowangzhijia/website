@@ -161,7 +161,12 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     };
 
     const render = () => {
-      const { labels, rows } = aggregate();
+      let { labels, rows } = aggregate();
+      // 一屏放得下的列数：日只显示最近约一个月，周最近 8 周，月以上全显示
+      const LIMIT: Record<Period, number> = { day: 22, week: 8, month: 99, quarter: 99, year: 99 };
+      const take = LIMIT[period];
+      labels = labels.slice(0, take);
+      rows = rows.map((r) => r.slice(0, take));
 
       theadRow.innerHTML =
         `<th class="hs__name">基金</th><th class="hs__scale">规模</th>` +
