@@ -81,6 +81,7 @@ function sseUrl(date) {
 // 覆盖阈值：低于这个条数说明接口没真给数据（403/空响应/限流），不能当成"当天无 ETF"
 const SH_MIN = 100;
 const SZ_MIN = 50;
+const SZ_CONC = 2;
 
 async function fetchSse(date) {
   const j = await fetchJson(sseUrl(date), H_SSE, `上交所 ${date}`);
@@ -104,7 +105,7 @@ async function fetchSzseShares(date, widen = 0) {
     'https://fund.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=fund_jjgm' +
     `&TABKEY=tab1&txtStart=${start}&txtEnd=${end}`;
   const first = await fetchJson(`${base}&PAGENO=1`, H_SZSE_FUND, `深交所份额 ${date} p1`);
-  if (!first?.[0]) return { map: new Map(), ok: false };
+  if (!first?.[0]) return { map: new Map(), ok: false, resp: false };
 
   const pageCount = Number(first[0]?.metadata?.pagecount || 1);
   const map = new Map();
@@ -121,13 +122,18 @@ async function fetchSzseShares(date, widen = 0) {
     }
   };
   take(first[0].data);
-  for (let p = 2; p <= pageCount; p++) {
-    const j = await fetchJson(`${base}&PAGENO=${p}`, H_SZSE_FUND, `深交所份额 p${p}`);
-    if (!j?.[0]) break;
-    take(j[0].data);
-    await sleep(120);
+  // 分页并发抓：单页 ~100ms，串行一天要 4 秒，并发 2 路压到 2 秒
+  const pages = [];
+  for (let p = 2; p <= pageCount; p++) pages.push(p);
+  for (let i = 0; i < pages.length; i += SZ_CONC) {
+    const batch = pages.slice(i, i + SZ_CONC);
+    const rs = await Promise.all(
+      batch.map((p) => fetchJson(`${base}&PAGENO=${p}`, H_SZSE_FUND, `深交所份额 ${date} p${p}`))
+    );
+    for (const j of rs) if (j?.[0]) take(j[0].data);
+    if (i + SZ_CONC < pages.length) await sleep(40);
   }
-  return { map, ok: map.size >= SZ_MIN };
+  return { map, ok: map.size >= SZ_MIN, resp: true };
 }
 
 function addDays(date, n) {
@@ -252,21 +258,29 @@ for (const month of MONTHS) {
   if (args.dates || !doneSz(month)) {
     console.log(`[${month}] 深市 ${days.length} 天…`);
     let szFail = 0;
+    let consec = 0; // 连续失败：深交所一限流就是整段抓空，硬顶只会白等
     for (const d of days) {
       const row = slice.data[d] || {};
       if (row.__sz) continue;
-      // 单日查询没数据就放宽到 ±5 天区间再筛当天（接口偶尔把一日窗口掐空）
+      // 单日查询没数据就放宽到 ±5 天区间再筛当天（接口偶尔把一日窗口掐空）。
+      // 只有接口确实回了东西才值得放宽——整段连不上时再打一遍纯属浪费
       let r = await fetchSzseShares(d);
-      if (!r.ok) {
+      if (!r.ok && r.resp) {
         const wide = await fetchSzseShares(d, 5);
         if (wide.ok) r = wide;
       }
       if (!r.ok) {
         szFail++;
+        consec++;
         console.warn(`  深市 ${d} 只拿到 ${r.map.size} 条，判定失败（重跑会补）`);
-        await sleep(2000);
+        if (consec >= 3) {
+          console.warn(`  深市 ${month} 连续 ${consec} 天抓空，判定被限流，本月先跳过`);
+          break;
+        }
+        await sleep(3000);
         continue;
       }
+      consec = 0;
       for (const [code, v] of r.map) {
         if (!v.share) continue;
         row[code] = v.share;
@@ -280,6 +294,8 @@ for (const month of MONTHS) {
     else {
       prog.done[month] = { ...(prog.done[month] || {}), szPartial: true };
       console.warn(`  深市 ${month} 有 ${szFail} 天失败`);
+      // 被限流时下一月多半也抓不到，先歇一分钟再试
+      if (szFail >= 3) await sleep(60000);
     }
     saveProg();
     processed++;

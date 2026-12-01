@@ -40,9 +40,7 @@
       "sh": true,
       "sz": true
     },
-    "2021-11": {
-      "sh": true
-    },
+    "2021-11": {},
     "2026-11": {
       "sh": true,
       "sz": true
@@ -100,11 +98,187 @@
       "sz": true
     },
     "2025-09": {
-      "sh": true
+      "sh": true,
+      "sz": true
     },
     "2026-12": {
       "sh": true,
       "sz": true
+    },
+    "2025-08": {
+      "sh": true,
+      "sz": true
+    },
+    "2025-07": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-06": {
+      "sh": true,
+      "sz": true
+    },
+    "2025-06": {
+      "sh": true,
+      "sz": true
+    },
+    "2025-05": {
+      "sh": true,
+      "sz": true
+    },
+    "2025-04": {
+      "sh": true,
+      "sz": true
+    },
+    "2025-03": {
+      "sh": true,
+      "sz": true
+    },
+    "2025-02": {
+      "sh": true,
+      "sz": true
+    },
+    "2025-01": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-12": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-11": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-10": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-09": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-08": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-07": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-05": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-04": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-03": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-02": {
+      "sh": true,
+      "sz": true
+    },
+    "2024-01": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-12": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-11": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-10": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-09": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-08": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-07": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-06": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-05": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-04": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-03": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-02": {
+      "sh": true,
+      "sz": true
+    },
+    "2023-01": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-12": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-11": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-10": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-09": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-08": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-07": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-06": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-05": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-04": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-03": {
+      "sh": true,
+      "sz": true
+    },
+    "2022-02": {
+      "sh": true,
+      "szPartial": true
+    },
+    "2022-01": {
+      "sh": true
     }
   }
 }
