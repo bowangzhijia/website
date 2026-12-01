@@ -35,6 +35,7 @@ for (const a of process.argv.slice(2)) {
   if (a.startsWith('--to=')) args.to = a.slice(5);
   if (a.startsWith('--limit=')) args.limit = Number(a.slice(8)) || 0;
   if (a === '--sz-only') args.szOnly = true;
+  if (a === '--sh-only') args.shOnly = true;
   if (a.startsWith('--dates=')) args.dates = a.slice(8).split(',');
 }
 
@@ -255,7 +256,7 @@ for (const month of MONTHS) {
   }
 
   // ---- 深市 ----
-  if (args.dates || !doneSz(month)) {
+  if (!args.shOnly && (args.dates || !doneSz(month))) {
     console.log(`[${month}] 深市 ${days.length} 天…`);
     let szFail = 0;
     let consec = 0; // 连续失败：深交所一限流就是整段抓空，硬顶只会白等
