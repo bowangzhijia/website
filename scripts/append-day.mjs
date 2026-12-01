@@ -38,7 +38,7 @@ if (!h.flowDates.includes(day)) {
       const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://finance.sina.com.cn/' }, signal: AbortSignal.timeout(15000) });
       const arr = JSON.parse(await res.text());
       const k = arr.find((r) => r.day === day);
-      if (k) h.kline.push([k.day, Number(k.open), Number(k.close), Number(k.high), Number(k.low), Number(k.volume)]);
+      if (k) h.kline.push([Number(k.open), Number(k.close), Number(k.high), Number(k.low)]);
       else h.kline.push(null);
     } catch {
       h.kline.push(null);
