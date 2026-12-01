@@ -231,6 +231,7 @@ console.log(`行业成分 ${allCodes.size} 只`);
 
 // ---- hist-shares 分片拼每日份额 ----
 const shareMap = new Map(); // date -> Map(code -> share)
+const szDays = new Set(); // 深市抓到了的日子
 for (const f of readdirSync(HS_DIR)) {
   if (!f.endsWith('.json') || f === 'progress.json') continue;
   const j = JSON.parse(readFileSync(join(HS_DIR, f), 'utf8'));
@@ -240,6 +241,7 @@ for (const f of readdirSync(HS_DIR)) {
       if (!code.startsWith('__')) m.set(code, share);
     }
     shareMap.set(d, m);
+    if (row.__sz) szDays.add(d);
   }
 }
 
@@ -249,7 +251,8 @@ for (const f of readdirSync(HS_DIR)) {
 // broadDates.length - indDates.length 做偏移，差一天整列数字就错位。
 const FLOW_DATES = hist.flowDates;
 const MIN_CODES = 100; // 覆盖不到 100 只 ETF 的日子不可信
-const hasData = (d) => (shareMap.get(d)?.size || 0) >= MIN_CODES;
+// 深市没抓到的日子也不能用：只剩沪市的话金额会凭空少四成，属于看不出来的错
+const hasData = (d) => (shareMap.get(d)?.size || 0) >= MIN_CODES && szDays.has(d);
 
 const k = FLOW_DATES.findIndex(hasData);
 if (k < 0) {
@@ -257,23 +260,25 @@ if (k < 0) {
   process.exit(1);
 }
 
-// 起点再按覆盖率收：整段缺几个月（历史没补全）时，前面那截全是 0，
-// 图上看着像数据坏了。要求从起点到尾至少 97% 的交易日有数据，
-// 达不到就把起点往后挪——补完缺口后重跑会自动往前延。
+// 起点从尾部往回扫：连续缺数据超过 2 天就截断，前面那段不纳入。
+// 这样「整月没补全」不会在图上堆一长串 0，而偶发缺一天（含当天没抓）
+// 由 hasData 兜住留 0；等缺口补齐后重跑，序列会自动往前延。
+const MAX_GAP_DAYS = 2;
 const axisAll = FLOW_DATES.slice(k);
-const suffixOk = new Array(axisAll.length + 1).fill(0);
-for (let i = axisAll.length - 1; i >= 0; i--) {
-  suffixOk[i] = suffixOk[i + 1] + (hasData(axisAll[i]) ? 1 : 0);
+let end = axisAll.length - 1;
+while (end > 0 && !hasData(axisAll[end])) end--; // 末尾没数据的日子不算终点
+let start = end;
+let miss = 0;
+for (let i = end; i >= 0; i--) {
+  if (hasData(axisAll[i])) {
+    start = i;
+    miss = 0;
+  } else if (++miss > MAX_GAP_DAYS) break;
 }
-const COVER_MIN = 0.97;
-let s = 0;
-while (s < axisAll.length - 1 && suffixOk[s] / (axisAll.length - s) < COVER_MIN) s++;
-// 起点当天必须有数据，否则图上先画一段 0 才开始
-while (s < axisAll.length - 1 && !hasData(axisAll[s])) s++;
 
-const dates = axisAll.slice(s);
-const covered = suffixOk[s];
-const droppedDays = s;
+const dates = axisAll.slice(start, end + 1);
+const covered = dates.filter(hasData).length;
+const droppedDays = start;
 
 const from = dates[0];
 const to = dates[dates.length - 1];

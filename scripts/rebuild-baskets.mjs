@@ -92,7 +92,8 @@ for (const f of readdirSync(HS_DIR)) {
       coverage++; // 当天全市场条数：太少说明沪深有一边没抓到，这一天不能用
       if (allCodes.has(code)) m.set(code, share);
     }
-    if (m.size && coverage >= 100) shareMap.set(d, m);
+    // 深市也得抓到：只剩沪市那天金额会少一大截，是看不出来的错
+    if (m.size && coverage >= 100 && row.__sz) shareMap.set(d, m);
   }
 }
 const hsDates = [...shareMap.keys()].sort();
@@ -113,8 +114,9 @@ for (const code of allCodes) {
 let updated = 0;
 let skipSplit = 0;
 // 相邻交易日才能相减：中间缺抓的日子（分片缺口）差值跨了多天，
-// 当单日流入写进去就是一个巨额假信号
-const fidx = new Map(hist.flowDates.map((d, i) => [d, i]));
+// 当单日流入写进去就是一个巨额假信号。
+// 用交易日历判断而不是 flowDates —— flowDates 本身可能漏天（2024-01-02 就漏过）
+const fidx = new Map(hist.dates.map((d, i) => [d, i]));
 const adjacent = (a, b) => {
   const ia = fidx.get(a);
   const ib = fidx.get(b);
