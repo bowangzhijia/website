@@ -111,9 +111,10 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
       {/* 深市还没发布时给个明确交代，否则读者会以为净流入偏小是市场本身如此 */}
       {data?.partial ? (
         <p class="scope is-partial">
-          <strong>深市份额还没发布。</strong>
-          上交所已公布，深交所按规则次日盘前才出，所以这一版只有沪市 {rows.filter((r: any) => r.m === 'sh').length} 只，
-          深市约 780 只没算进来，<strong>净流入会偏小</strong>。明早深市到了会自动覆盖成完整数据。
+          <strong>{data.date} 的深市份额还没发布。</strong>
+          沪市 {data.date} 已公布（{rows.filter((r: any) => r.m === 'sh').length} 只），深交所按规则 T+1 盘前才出，
+          深市约 780 只暂缺，<strong>净流入会偏小</strong>，深市数据到了会自动补全。
+          今天的份额两市都要<strong>收盘后（17:00 之后）</strong>才陆续发布。
         </p>
       ) : null}
 
