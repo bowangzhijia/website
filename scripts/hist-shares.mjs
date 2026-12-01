@@ -83,7 +83,8 @@ function sseUrl(date) {
 // 沪市门槛只能取 20：2013 年全市场才 41 只 ETF，定高了老数据全被判成抓取失败。
 const SH_MIN = 20;
 const SZ_MIN = 50;
-const SZ_CONC = 2;
+const SZ_CONC = 2; // 分页并发路数
+const SZ_GAP = 120; // 每批之间歇多久（毫秒）——压太狠会被判爬虫整段封 IP
 
 async function fetchSse(date) {
   const j = await fetchJson(sseUrl(date), H_SSE, `上交所 ${date}`);
@@ -124,7 +125,8 @@ async function fetchSzseShares(date, widen = 0) {
     }
   };
   take(first[0].data);
-  // 分页并发抓：单页 ~100ms，串行一天要 4 秒，并发 2 路压到 2 秒
+  // 分页并发抓。深交所按行为判爬虫：并发高、间隔短会被整段掐线
+  // （2026-12-01 用 4 路并发跑 20 分钟就被封了 IP 段），所以间隔留足
   const pages = [];
   for (let p = 2; p <= pageCount; p++) pages.push(p);
   for (let i = 0; i < pages.length; i += SZ_CONC) {
@@ -133,7 +135,7 @@ async function fetchSzseShares(date, widen = 0) {
       batch.map((p) => fetchJson(`${base}&PAGENO=${p}`, H_SZSE_FUND, `深交所份额 ${date} p${p}`))
     );
     for (const j of rs) if (j?.[0]) take(j[0].data);
-    if (i + SZ_CONC < pages.length) await sleep(40);
+    if (i + SZ_CONC < pages.length) await sleep(SZ_GAP);
   }
   return { map, ok: map.size >= SZ_MIN, resp: true };
 }
