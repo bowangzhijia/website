@@ -16,7 +16,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const HS_DIR = join(ROOT, 'src', 'data', 'etf-share', 'hist-shares');
 const OUT = join(ROOT, 'src', 'data', 'etf-share', 'shares-hs300.json');
 const PUB = join(ROOT, 'public', 'data', 'etf-share', 'shares-hs300.json');
-const DAYS = 20;
+const DAYS = 0; // 0 = 全部
 
 const baskets = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'baskets.json'), 'utf8')).baskets;
 const latest = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'latest.json'), 'utf8'));
@@ -38,7 +38,15 @@ for (const f of readdirSync(HS_DIR)) {
   }
 }
 const allDates = [...shareMap.keys()].sort();
-const dates = allDates.slice(-(DAYS + 1)); // 多取一天算首日变化
+// 只取最后一段连续的日期（hist-shares 中间有断档，跨断档的 Δ份额 会是假值）
+let start = allDates.length - 1;
+while (start > 0) {
+  const gap = (Date.parse(allDates[start]) - Date.parse(allDates[start - 1])) / 86400000;
+  if (gap > 15) break; // 国庆/春节最长假期约 9-10 天，超过 15 天才是真断档
+  start--;
+}
+let dates = allDates.slice(start);
+if (DAYS > 0) dates = dates.slice(-(DAYS + 1));
 console.log(`日期 ${dates[0]} ~ ${dates[dates.length - 1]}（${dates.length} 天）`);
 
 const items = [];
