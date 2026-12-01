@@ -205,12 +205,12 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
   }
 </script>
 
-<style>
+<style is:global>
   .hs {
     margin: 18px 0 6px;
   }
 
-  .hs__head {
+  .hs .hs__head {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -218,13 +218,13 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     margin-bottom: 4px;
   }
 
-  .hs__ttl {
+  .hs .hs__ttl {
     margin: 0;
     font-size: 15px;
     font-weight: 600;
   }
 
-  .hs__periods {
+  .hs .hs__periods {
     display: inline-flex;
     gap: 2px;
     padding: 2px;
@@ -233,7 +233,7 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     border: 1px solid var(--border);
   }
 
-  .hs__p {
+  .hs .hs__p {
     font: inherit;
     font-size: 12px;
     padding: 3px 10px;
@@ -244,18 +244,18 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     cursor: pointer;
   }
 
-  .hs__p[aria-pressed='true'] {
+  .hs .hs__p[aria-pressed='true'] {
     background: var(--accent);
     color: #fff;
   }
 
-  .hs__sub {
+  .hs .hs__sub {
     margin: 0 0 10px;
     font-size: 12px;
     color: var(--muted);
   }
 
-  .hs__wrap {
+  .hs .hs__wrap {
     overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -291,7 +291,7 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     background: var(--bg);
   }
 
-  .hs__name {
+  .hs .hs__name {
     text-align: left !important;
     position: sticky;
     left: 0;
@@ -299,11 +299,11 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     z-index: 1;
   }
 
-  .hs__scale {
+  .hs .hs__scale {
     color: var(--muted);
   }
 
-  .hs__cell {
+  .hs .hs__cell {
     min-width: 52px;
     font-variant-numeric: tabular-nums;
   }
@@ -312,7 +312,7 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     background: color-mix(in srgb, var(--bg) 94%, var(--border) 6%);
   }
 
-  .hs__d {
+  .hs .hs__d {
     min-width: 52px;
   }
 
@@ -330,11 +330,11 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     border-top: 2px solid var(--border);
   }
 
-  .hs__sum {
+  .hs .hs__sum {
     background: color-mix(in srgb, var(--bg) 88%, var(--up) 12%);
   }
 
-  .hs__note {
+  .hs .hs__note {
     margin: 8px 0 0;
     font-size: 11px;
     color: var(--muted);
