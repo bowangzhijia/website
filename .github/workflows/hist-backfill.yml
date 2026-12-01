@@ -39,6 +39,10 @@ on:
   push:
     paths:
       - 'scripts/.backfill-trigger'
+  # 深交所时通时不通，封的时候谁跑都没用。每 6 小时探一次，
+  # 通了就自动补齐并部署，不用人盯。
+  schedule:
+    - cron: '20 */6 * * *'
 
 permissions:
   contents: write
@@ -106,13 +110,14 @@ jobs:
             --to=${{ github.event.inputs.to || '2026-10-12' }} 2>&1 | tee -a scripts/backfill-last-run.txt
 
       - name: 重算宽基与行业序列
-        if: steps.probe.outputs.ok == 'true' && (github.event.inputs.rebuild == 'true' || github.event_name == 'push')
+        if: steps.probe.outputs.ok == 'true' && github.event.inputs.rebuild != 'false'
         run: |
           node scripts/rebuild-baskets.mjs 2>&1 | tee -a scripts/backfill-last-run.txt
           node scripts/rebuild-industry.mjs 2>&1 | tee -a scripts/backfill-last-run.txt
 
       - name: 提交
         id: commit
+        if: steps.probe.outputs.ok == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -128,6 +133,19 @@ jobs:
           git pull --rebase --autostash origin main
           git push origin main
           echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: 清理触发文件
+        if: steps.probe.outputs.ok != 'true'
+        run: |
+          # 探测失败时数据没动，只把触发文件删掉，免得下次 push 又跑一遍
+          if [ -f scripts/.backfill-trigger ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git rm -q scripts/.backfill-trigger
+            git commit -m "清掉补抓触发文件（深交所不可达）"
+            git pull --rebase --autostash origin main
+            git push origin main
+          fi
 
       - name: 安装依赖
         if: steps.commit.outputs.changed == 'true' && steps.probe.outputs.ok == 'true'
