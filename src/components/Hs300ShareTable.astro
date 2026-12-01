@@ -1,0 +1,210 @@
+---
+/**
+ * 沪深300 ETF 每日份额追踪表。
+ *
+ * 每行一只 ETF，每列一天，格子是当天份额变化（亿份）——申购为正（红），赎回为负（绿）。
+ * 用途：判断主力（机构/国家队）当天有没有进场——大 ETF 的绝对份额变化最直接。
+ *
+ * 数据来自 shares-hs300.json（只读，不影响其他模块）。
+ */
+import shares from '../data/etf-share/shares-hs300.json';
+
+interface Item {
+  c: string;
+  n: string;
+  scale: number;
+  s: number | null;
+  px: number | null;
+  series: (number | null)[];
+}
+
+const items = shares.items as Item[];
+const dates = shares.dates as string[];
+
+// 日期缩写：11-03
+const short = (d: string) => d.slice(5);
+const fmt = (v: number | null) => {
+  if (v == null) return '—';
+  if (v === 0) return '0';
+  return (v > 0 ? '+' : '') + v.toFixed(1);
+};
+const tone = (v: number | null) => (v == null || v === 0 ? '' : v > 0 ? 'hs-up' : 'hs-down');
+
+// 当天合计（大 ETF 之和的绝对变化，作为"主力"参考）
+const lastIdx = dates.length - 1;
+const top3 = items.slice(0, 3);
+const top3Sum = top3.reduce((s, x) => s + (x.series[lastIdx] || 0), 0);
+---
+
+<section class="hs" data-hs300>
+  <div class="hs__head">
+    <h3 class="hs__ttl">沪深300 ETF 份额追踪</h3>
+    <p class="hs__sub">
+      每格为当天份额变化（亿份），<span class="hs-up">红=申购</span> / <span class="hs-down">绿=赎回</span>。
+      大 ETF 连续大额申购通常是主力进场信号。
+    </p>
+  </div>
+
+  <div class="hs__wrap">
+    <table>
+      <thead>
+        <tr>
+          <th class="hs__name">基金</th>
+          <th class="hs__scale">规模</th>
+          <th class="hs__share">份额</th>
+          {dates.map((d) => (
+            <th class="hs__d">{short(d)}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((x) => (
+          <tr>
+            <td class="hs__name" title={x.c}>
+              {x.n}
+            </td>
+            <td class="hs__scale">{x.scale >= 100 ? Math.round(x.scale) : x.scale.toFixed(0)}亿</td>
+            <td class="hs__share">{x.s != null ? x.s.toFixed(0) + '亿' : '—'}</td>
+            {x.series.map((v) => (
+              <td class={`hs__cell ${tone(v)}`}>{fmt(v)}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td class="hs__name">前 3 大合计</td>
+          <td class="hs__scale">—</td>
+          <td class="hs__share">—</td>
+          {dates.map((_, i) => {
+            const sum = items.slice(0, 3).reduce((s, x) => s + (x.series[i] || 0), 0);
+            return <td class={`hs__cell ${tone(sum)} hs__sum`}>{fmt(Math.round(sum * 10) / 10)}</td>;
+          })}
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <p class="hs__note">
+    口径：份额来自交易所官网（每日披露），单位为亿份；正数为净申购、负数为净赎回。
+    前 3 大合计 = 华泰柏瑞 + 易方达 + 华夏（占沪深300 ETF 篮子 90% 以上规模），
+    它们的绝对份额变化才是"主力"判断依据。
+  </p>
+</section>
+
+<style>
+  .hs {
+    margin: 18px 0 6px;
+  }
+
+  .hs__head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .hs__ttl {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .hs__sub {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .hs__wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+  }
+
+  .hs table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .hs th,
+  .hs td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    text-align: right;
+  }
+
+  .hs thead th {
+    font-weight: 500;
+    color: var(--muted);
+    font-size: 11px;
+    position: sticky;
+    top: 0;
+    background: var(--panel);
+  }
+
+  .hs__name {
+    text-align: left !important;
+    position: sticky;
+    left: 0;
+    background: var(--panel);
+    z-index: 1;
+  }
+
+  .hs__scale,
+  .hs__share {
+    color: var(--muted);
+  }
+
+  .hs__cell {
+    min-width: 52px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hs__d {
+    min-width: 52px;
+  }
+
+  .hs-up {
+    color: var(--up);
+  }
+
+  .hs-down {
+    color: var(--down);
+  }
+
+  .hs tfoot td {
+    font-weight: 600;
+    border-bottom: none;
+    border-top: 2px solid var(--line);
+  }
+
+  .hs__sum {
+    background: color-mix(in srgb, var(--panel) 88%, var(--up) 12%);
+  }
+
+  .hs__note {
+    margin: 8px 0 0;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  @media (max-width: 760px) {
+    .hs table {
+      font-size: 11px;
+    }
+    .hs th,
+    .hs td {
+      padding: 5px 6px;
+    }
+    .hs__cell,
+    .hs__d {
+      min-width: 46px;
+    }
+  }
+</style>

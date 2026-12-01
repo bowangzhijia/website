@@ -1,0 +1,75 @@
+/**
+ * 生成沪深300 全部 ETF 的每日份额追踪数据。
+ *
+ * 输出：src/data/etf-share/shares-hs300.json
+ *   { dates: [...最近 N 个交易日], items: [{ c, n, scale, s, series: [每日 Δ份额(亿份)] }] }
+ *
+ * 只读 hist-shares 与 latest，不动任何现有数据。
+ * 命令：node scripts/shares-hs300.mjs
+ */
+
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const HS_DIR = join(ROOT, 'src', 'data', 'etf-share', 'hist-shares');
+const OUT = join(ROOT, 'src', 'data', 'etf-share', 'shares-hs300.json');
+const PUB = join(ROOT, 'public', 'data', 'etf-share', 'shares-hs300.json');
+const DAYS = 20;
+
+const baskets = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'baskets.json'), 'utf8')).baskets;
+const latest = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'latest.json'), 'utf8'));
+const snapMap = new Map(latest.rows.map((r) => [r.c, r]));
+const hs300 = baskets.find((b) => b.id === 'hs300');
+const codes = new Set(hs300.codes);
+
+// 拼份额
+const shareMap = new Map();
+for (const f of readdirSync(HS_DIR)) {
+  if (!f.endsWith('.json') || f === 'progress.json') continue;
+  const j = JSON.parse(readFileSync(join(HS_DIR, f), 'utf8'));
+  for (const [d, row] of Object.entries(j.data || {})) {
+    const m = new Map();
+    for (const [code, share] of Object.entries(row)) {
+      if (!code.startsWith('__') && codes.has(code)) m.set(code, share);
+    }
+    if (m.size) shareMap.set(d, m);
+  }
+}
+const allDates = [...shareMap.keys()].sort();
+const dates = allDates.slice(-(DAYS + 1)); // 多取一天算首日变化
+console.log(`日期 ${dates[0]} ~ ${dates[dates.length - 1]}（${dates.length} 天）`);
+
+const items = [];
+for (const c of hs300.codes) {
+  const r = snapMap.get(c);
+  if (!r) continue;
+  const series = [];
+  for (let i = 1; i < dates.length; i++) {
+    const s1 = shareMap.get(dates[i - 1])?.get(c);
+    const s2 = shareMap.get(dates[i])?.get(c);
+    series.push(s1 && s2 ? Math.round(((s2 - s1) / 1e8) * 100) / 100 : null);
+  }
+  const lastShare = shareMap.get(dates[dates.length - 1])?.get(c);
+  if (!series.some((v) => v !== null)) continue;
+  items.push({
+    c,
+    n: r.n,
+    scale: r.sc,
+    s: lastShare ? Math.round((lastShare / 1e8) * 100) / 100 : null,
+    px: r.px,
+    series,
+  });
+}
+items.sort((a, b) => (b.scale || 0) - (a.scale || 0));
+
+const out = { dates: dates.slice(1), items };
+writeFileSync(OUT, JSON.stringify(out));
+writeFileSync(PUB, JSON.stringify(out));
+console.log(`✔ ${items.length} 只沪深300 ETF × ${out.dates.length} 天已生成`);
+console.log('\n前 5 大（最近一天份额变化）:');
+items.slice(0, 5).forEach((x) => {
+  const v = x.series[x.series.length - 1];
+  console.log(`  ${x.n.padEnd(22)} ${x.scale.toFixed(0)}亿  ${v > 0 ? '+' : ''}${v}亿份`);
+});

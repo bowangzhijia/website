@@ -2,6 +2,7 @@
 import ShareTable from './ShareTable.astro';
 import FlowChart from './FlowChart.astro';
 import FlowTable from './FlowTable.astro';
+import Hs300ShareTable from './Hs300ShareTable.astro';
 import RunStatus from './RunStatus.astro';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -119,6 +120,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
       {data && (
         <>
           {history && <FlowChart data={history} />}
+          <Hs300ShareTable />
           {history && <FlowTable />}
 
           {baskets.length > 0 && (
