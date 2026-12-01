@@ -256,13 +256,31 @@ if (k < 0) {
   console.error('hist-shares 里没有可用数据，先跑 node scripts/hist-shares.mjs');
   process.exit(1);
 }
-const dates = FLOW_DATES.slice(k);
-const covered = dates.filter(hasData).length;
+
+// 起点再按覆盖率收：整段缺几个月（历史没补全）时，前面那截全是 0，
+// 图上看着像数据坏了。要求从起点到尾至少 97% 的交易日有数据，
+// 达不到就把起点往后挪——补完缺口后重跑会自动往前延。
+const axisAll = FLOW_DATES.slice(k);
+const suffixOk = new Array(axisAll.length + 1).fill(0);
+for (let i = axisAll.length - 1; i >= 0; i--) {
+  suffixOk[i] = suffixOk[i + 1] + (hasData(axisAll[i]) ? 1 : 0);
+}
+const COVER_MIN = 0.97;
+let s = 0;
+while (s < axisAll.length - 1 && suffixOk[s] / (axisAll.length - s) < COVER_MIN) s++;
+// 起点当天必须有数据，否则图上先画一段 0 才开始
+while (s < axisAll.length - 1 && !hasData(axisAll[s])) s++;
+
+const dates = axisAll.slice(s);
+const covered = suffixOk[s];
+const droppedDays = s;
 
 const from = dates[0];
 const to = dates[dates.length - 1];
 console.log(
-  `hist-shares 覆盖 ${shareMap.size} 天 → 行业时间轴 ${from} ~ ${to}（${dates.length} 个交易日，其中 ${covered} 天有数据）`
+  `hist-shares 覆盖 ${shareMap.size} 天 → 行业时间轴 ${from} ~ ${to}（${dates.length} 个交易日，有数据 ${covered} 天` +
+    (droppedDays ? `，起点后移 ${droppedDays} 天：前面缺口太多` : '') +
+    '）'
 );
 
 // ---- 抓价格（新浪优先）+ 折算检测 ----
