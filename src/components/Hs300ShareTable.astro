@@ -298,7 +298,8 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
 
   .hs .hs__name {
     text-align: left !important;
-    max-width: 150px;
+    width: 110px;
+    max-width: 110px;
     overflow: hidden;
     text-overflow: ellipsis;
     position: sticky;
@@ -309,10 +310,11 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
 
   .hs .hs__scale {
     color: var(--muted);
+    width: 46px;
   }
 
   .hs .hs__cell {
-    min-width: 38px;
+    min-width: 34px;
     font-variant-numeric: tabular-nums;
     font-size: 11px;
   }
