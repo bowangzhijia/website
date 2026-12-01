@@ -8,7 +8,7 @@
  * 命令：node scripts/shares-hs300.mjs
  */
 
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,6 +37,33 @@ for (const f of readdirSync(HS_DIR)) {
     if (m.size) shareMap.set(d, m);
   }
 }
+
+/*
+ * 用每日快照覆盖最近这些天：hist-shares 是补历史用的，当天数据只会进 daily/，
+ * 不覆盖的话表就永远停在上一交易日（用户看到的「沪市更新了、表没动」）。
+ * partial 的日子（深市还没发布）只取沪市，深市留空显示「—」，不拿昨天的值凑数。
+ */
+const DAY_DIR = join(ROOT, 'src', 'data', 'etf-share', 'daily');
+if (existsSync(DAY_DIR)) {
+  for (const f of readdirSync(DAY_DIR)) {
+    if (!f.endsWith('.json')) continue;
+    const d = f.replace('.json', '');
+    let snap;
+    try {
+      snap = JSON.parse(readFileSync(join(DAY_DIR, f), 'utf8'));
+    } catch {
+      continue;
+    }
+    const m = new Map();
+    for (const it of snap.items || []) {
+      if (!it?.code || !(it.share > 0) || !codes.has(it.code)) continue;
+      if (snap.partial && it.market === 'sz') continue; // 深市未更新的旧值，别混进来
+      m.set(it.code, it.share);
+    }
+    if (m.size) shareMap.set(d, m);
+  }
+}
+
 const allDates = [...shareMap.keys()].sort();
 // 只取最后一段连续的日期（hist-shares 中间有断档，跨断档的 Δ份额 会是假值）
 let start = allDates.length - 1;

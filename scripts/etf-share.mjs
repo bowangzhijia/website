@@ -30,6 +30,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -2294,7 +2295,28 @@ async function main() {
   console.warn('⚠  这一轮没抓到数据（接口抽签失败或数据未发布），下一轮会重试');
 }
 
-main().catch((err) => {
-  console.error('✖  出错：', err);
-  process.exitCode = 1;
-});
+/**
+ * 抓完当天数据后重算「沪深300 ETF 份额追踪」。
+ *
+ * 这张表原来只读 hist-shares（补历史用的），当天数据只进 daily/，
+ * 结果就是沪市明明已经更新了、表还停在上一交易日。放在这里联动一次，
+ * 每天抓完自动跟上。
+ */
+function refreshHs300Track() {
+  try {
+    execFileSync(process.execPath, [join(ROOT, 'scripts', 'shares-hs300.mjs')], {
+      cwd: ROOT,
+      stdio: 'ignore',
+    });
+    console.log('   ✔ 沪深300 份额追踪表已同步');
+  } catch (err) {
+    console.warn(`   ⚠ 沪深300 份额追踪表重算失败（不影响主数据）：${err.message}`);
+  }
+}
+
+main()
+  .then(() => refreshHs300Track())
+  .catch((err) => {
+    console.error('✖  出错：', err);
+    process.exitCode = 1;
+  });
