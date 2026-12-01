@@ -2,8 +2,9 @@
 /**
  * 沪深300 ETF 份额追踪表（日/周/月/季/年五档）。
  *
- * 每行一只 ETF，每列一个周期（默认日），格子是期内份额变化合计（亿份）——
+ * 行 = 周期（默认日，新的在上），列 = 一只 ETF，格子是期内份额变化合计（亿份）——
  * 申购为正（红），赎回为负（绿）。判断主力进场看大 ETF 的绝对份额变化。
+ * 行列方向与「资金明细」（FlowTable）一致：时间往下走，品种往右排。
  *
  * 数据来自 shares-hs300.json（只读，不影响其他模块）；周期切换由前端完成。
  */
@@ -21,8 +22,6 @@ interface Item {
 const rawDates = shares.dates as string[]; // 升序
 const rawItems = shares.items as Item[];
 const payload = JSON.stringify({ dates: rawDates, items: rawItems });
-
-const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿';
 ---
 
 <section class="hs" data-hs300 data-payload={payload}>
@@ -44,41 +43,15 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
   <div class="hs__wrap">
     <table>
       <thead>
-        <tr>
-          <th class="hs__name">基金</th>
-          <th class="hs__scale">规模</th>
-          {rawDates.map((d) => (
-            <th class="hs__d">{d.slice(5)}</th>
-          ))}
+        <tr data-thead>
+          <th class="hs__date">日期</th>
         </tr>
       </thead>
-      <tbody>
-        {rawItems.map((x) => (
-          <tr data-code={x.c}>
-            <td class="hs__name" title={x.c}>{x.n}</td>
-            <td class="hs__scale">{fmtScale(x.scale)}</td>
-            {x.series.map((v) => (
-              <td class={`hs__cell ${v == null || v === 0 ? '' : v > 0 ? 'hs-up' : 'hs-down'}`}>
-                {v == null ? '—' : v === 0 ? '0' : (v > 0 ? '+' : '') + v.toFixed(1)}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-      <tfoot>
+      <tbody data-tbody>
         <tr>
-          <td class="hs__name">前 3 大合计</td>
-          <td class="hs__scale">—</td>
-          {rawDates.map((_, i) => {
-            const sum = rawItems.slice(0, 3).reduce((s: number, x: Item) => s + (x.series[i] || 0), 0);
-            return (
-              <td class={`hs__cell hs__sum ${sum === 0 ? '' : sum > 0 ? 'hs-up' : 'hs-down'}`}>
-                {sum === 0 ? '0' : (sum > 0 ? '+' : '') + sum.toFixed(1)}
-              </td>
-            );
-          })}
+          <td colspan="8" class="hs__empty">加载中…</td>
         </tr>
-      </tfoot>
+      </tbody>
     </table>
   </div>
 
@@ -103,12 +76,14 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     const data: Payload = JSON.parse(root.dataset.payload || '{}');
     if (!data.dates?.length) return;
 
-    const tbody = root.querySelector('tbody');
-    const theadRow = root.querySelector('thead tr');
-    const tfootRow = root.querySelector('tfoot tr');
-    if (!tbody || !theadRow || !tfootRow) return;
+    const tbody = root.querySelector<HTMLElement>('[data-tbody]');
+    const theadRow = root.querySelector<HTMLElement>('[data-thead]');
+    if (!tbody || !theadRow) return;
 
     let period: Period = 'day';
+
+    const short = (n: string) => n.replace(/^沪深300ETF/, '').replace(/ETF$/, '') || n;
+    const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(1)) + '亿';
 
     const bucketOf = (d: string): string => {
       if (period === 'week') {
@@ -133,6 +108,7 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
       return k;
     };
 
+    /** 返回 { labels: 周期(新→旧), rows: 每只 ETF 一个数组，与 labels 同序 } */
     const aggregate = () => {
       const order: string[] = [];
       const idx = new Map<string, number>();
@@ -154,38 +130,41 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
       return { labels: order.reverse(), rows: out.map((r) => r.reverse()) };
     };
 
-    const cellHtml = (v: number, cls: string, sum = false) => {
-      const val = Math.round(v * 10) / 10;
+    const cellHtml = (v: number, sum = false) => {
+      const val = Math.round((v || 0) * 10) / 10;
       const tone = val === 0 ? '' : val > 0 ? 'hs-up' : 'hs-down';
-      return `<td class="hs__cell ${tone}${sum ? ' hs__sum' : ''}">${val === 0 ? '0' : (val > 0 ? '+' : '') + val.toFixed(1)}</td>`;
+      return `<td class="hs__cell ${tone}${sum ? ' hs__sum' : ''}">${
+        val === 0 ? '0' : (val > 0 ? '+' : '') + val.toFixed(1)
+      }</td>`;
     };
 
     const render = () => {
       let { labels, rows } = aggregate();
-      // 一屏放得下的列数：日只显示最近约一个月，周最近 8 周，月以上全显示
+      // 一屏放得下的行数：日只显示最近约一个月，周最近 8 周，月以上全显示
       const LIMIT: Record<Period, number> = { day: 22, week: 8, month: 99, quarter: 99, year: 99 };
       const take = LIMIT[period];
       labels = labels.slice(0, take);
       rows = rows.map((r) => r.slice(0, take));
 
       theadRow.innerHTML =
-        `<th class="hs__name">基金</th><th class="hs__scale">规模</th>` +
-        labels.map((l) => `<th class="hs__d">${labelOf(l)}</th>`).join('');
+        '<th class="hs__date">日期</th>' +
+        data.items
+          .map(
+            (it) =>
+              `<th class="hs__code" title="${it.c} ${it.n}"><b>${short(it.n)}</b><span class="hs__sc">${fmtScale(
+                it.scale
+              )}</span></th>`
+          )
+          .join('') +
+        '<th class="hs__code hs__sumth"><b>前 3 合计</b><span class="hs__sc">亿份</span></th>';
 
-      data.items.forEach((it, r) => {
-        const tr = tbody.querySelector<HTMLTableRowElement>(`tr[data-code="${it.c}"]`);
-        if (!tr) return;
-        const scale = it.scale >= 100 ? Math.round(it.scale) : it.scale.toFixed(0);
-        tr.innerHTML =
-          `<td class="hs__name" title="${it.c}">${it.n}</td><td class="hs__scale">${scale}亿</td>` +
-          rows[r].map((v) => cellHtml(v, '')).join('');
-      });
-
-      tfootRow.innerHTML =
-        `<td class="hs__name">前 3 大合计</td><td class="hs__scale">—</td>` +
-        labels
-          .map((_, j) => cellHtml(rows.slice(0, 3).reduce((s, r) => s + (r[j] || 0), 0), '', true))
-          .join('');
+      tbody.innerHTML = labels
+        .map((l, j) => {
+          const cells = data.items.map((_, i) => cellHtml(rows[i][j])).join('');
+          const sum = rows.slice(0, 3).reduce((s, r) => s + (r[j] || 0), 0);
+          return `<tr><td class="hs__date">${labelOf(l)}</td>${cells}${cellHtml(sum, true)}</tr>`;
+        })
+        .join('');
     };
 
     root.querySelectorAll<HTMLButtonElement>('.hs__p').forEach((btn) => {
@@ -296,21 +275,39 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     background: var(--bg);
   }
 
-  .hs .hs__name {
+  .hs .hs__date {
     text-align: left !important;
-    width: 110px;
-    max-width: 110px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    width: 62px;
+    max-width: 62px;
     position: sticky;
     left: 0;
     background: var(--bg);
-    z-index: 1;
+    z-index: 2;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
 
-  .hs .hs__scale {
+  .hs .hs__code {
+    min-width: 48px;
+    vertical-align: bottom;
+    line-height: 1.2;
+  }
+
+  .hs .hs__code b {
+    font-weight: 500;
+  }
+
+  .hs .hs__sc {
+    display: block;
+    font-size: 10px;
+    font-weight: 400;
     color: var(--muted);
-    width: 46px;
+  }
+
+  .hs .hs__empty {
+    text-align: center;
+    color: var(--muted);
+    padding: 18px 0;
   }
 
   .hs .hs__cell {
@@ -323,8 +320,19 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
     background: color-mix(in srgb, var(--bg) 94%, var(--border) 6%);
   }
 
-  .hs .hs__d {
-    min-width: 52px;
+  /* 前 3 合计列钉在右边，横向滚动也看得到 */
+  .hs th.hs__sumth {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background: var(--bg);
+    min-width: 62px;
+  }
+
+  .hs td.hs__sum {
+    position: sticky;
+    right: 0;
+    z-index: 1;
   }
 
   .hs-up {
@@ -333,12 +341,6 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
 
   .hs-down {
     color: var(--down);
-  }
-
-  .hs tfoot td {
-    font-weight: 600;
-    border-bottom: none;
-    border-top: 2px solid var(--border);
   }
 
   .hs .hs__sum {
@@ -361,7 +363,7 @@ const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(0)) + '亿
       padding: 5px 6px;
     }
     .hs__cell,
-    .hs__d {
+    .hs__code {
       min-width: 46px;
     }
   }
