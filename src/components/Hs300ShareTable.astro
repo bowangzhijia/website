@@ -82,7 +82,6 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
 
     let period: Period = 'day';
 
-    const short = (n: string) => n.replace(/^沪深300ETF/, '').replace(/ETF$/, '') || n;
     const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(1)) + '亿';
 
     const bucketOf = (d: string): string => {
@@ -151,9 +150,9 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
         data.items
           .map(
             (it) =>
-              `<th class="hs__code" title="${it.c} ${it.n}"><b>${short(it.n)}</b><span class="hs__sc">${fmtScale(
-                it.scale
-              )}</span></th>`
+              `<th class="hs__code" title="${it.n} ${it.c}"><b>${it.n}</b><span class="hs__sc">${
+                it.c
+              }</span><span class="hs__sc">${fmtScale(it.scale)}</span></th>`
           )
           .join('') +
         '<th class="hs__code hs__sumth"><b>前 3 合计</b><span class="hs__sc">亿份</span></th>';
@@ -288,13 +287,20 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
   }
 
   .hs .hs__code {
-    min-width: 48px;
+    width: 64px;
+    min-width: 58px;
+    /* 表头放全名，长名字按字往下折，不截断 */
+    white-space: normal;
+    word-break: break-all;
     vertical-align: bottom;
-    line-height: 1.2;
+    line-height: 1.25;
+    padding: 6px 4px;
   }
 
   .hs .hs__code b {
     font-weight: 500;
+    font-size: 10px;
+    letter-spacing: -0.2px;
   }
 
   .hs .hs__sc {
@@ -362,9 +368,12 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
     .hs td {
       padding: 5px 6px;
     }
-    .hs__cell,
-    .hs__code {
+    .hs__cell {
       min-width: 46px;
+    }
+    .hs__code {
+      min-width: 54px;
+      max-width: 66px;
     }
   }
 </style>
