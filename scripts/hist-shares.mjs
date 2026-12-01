@@ -160,7 +160,7 @@ for (const month of MONTHS) {
   const slice = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { month, data: {} };
 
   // ---- 沪市 ----
-  if (!args.szOnly && !doneSh(month)) {
+  if (!args.szOnly && (args.dates || !doneSh(month))) {
     console.log(`[${month}] 沪市 ${days.length} 天…`);
     let shOk = true;
     for (const d of days) {
@@ -188,7 +188,7 @@ for (const month of MONTHS) {
   }
 
   // ---- 深市 ----
-  if (!doneSz(month)) {
+  if (args.dates || !doneSz(month)) {
     console.log(`[${month}] 深市 ${days.length} 天（每天约 55 页，稍慢）…`);
     let szOk = true;
     for (const d of days) {
