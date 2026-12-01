@@ -18,8 +18,11 @@ interface Item {
   series: (number | null)[];
 }
 
-const items = shares.items as Item[];
-const dates = shares.dates as string[];
+const dates = [...(shares.dates as string[])].reverse(); // 最新在前
+const items = (shares.items as Item[]).map((x) => ({
+  ...x,
+  series: [...x.series].reverse(), // 与 dates 同步反转
+}));
 
 // 日期缩写：11-03
 const short = (d: string) => d.slice(5);
@@ -121,7 +124,7 @@ const top3Sum = top3.reduce((s, x) => s + (x.series[lastIdx] || 0), 0);
     overflow-x: auto;
     border: 1px solid var(--line);
     border-radius: 10px;
-    background: var(--panel);
+    background: var(--bg);
   }
 
   .hs table {
@@ -144,14 +147,14 @@ const top3Sum = top3.reduce((s, x) => s + (x.series[lastIdx] || 0), 0);
     font-size: 11px;
     position: sticky;
     top: 0;
-    background: var(--panel);
+    background: var(--bg);
   }
 
   .hs__name {
     text-align: left !important;
     position: sticky;
     left: 0;
-    background: var(--panel);
+    background: var(--bg);
     z-index: 1;
   }
 
