@@ -139,8 +139,8 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
 
     const render = () => {
       let { labels, rows } = aggregate();
-      // 一屏放得下的行数：日只显示最近约一个月，周最近 8 周，月以上全显示
-      const LIMIT: Record<Period, number> = { day: 22, week: 8, month: 99, quarter: 99, year: 99 };
+      // 框内可以上下滚，行数就不必压到一屏：日给 3 个月、周给半年，月以上全给
+      const LIMIT: Record<Period, number> = { day: 60, week: 26, month: 99, quarter: 99, year: 99 };
       const take = LIMIT[period];
       labels = labels.slice(0, take);
       rows = rows.map((r) => r.slice(0, take));
@@ -148,14 +148,20 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
       theadRow.innerHTML =
         '<th class="hs__date">日期</th>' +
         data.items
-          .map(
-            (it) =>
-              `<th class="hs__code" title="${it.n} ${it.c}"><b>${it.n}</b><span class="hs__sc">${
-                it.c
-              }</span><span class="hs__sc">${fmtScale(it.scale)}</span></th>`
-          )
+          .map((it) => {
+            // 「沪深300ETF华泰柏瑞」按语义断行：沪深300 / ETF / 华泰柏瑞 / 代码，
+            // 不能让浏览器自己折——它会把 ETF 拆到两行去
+            const lines = it.n
+              .split(/(ETF)/)
+              .filter(Boolean)
+              .map((p) => `<i class="hs__nl">${p}</i>`)
+              .join('');
+            return `<th class="hs__code" title="${it.n} ${it.c} ${fmtScale(it.scale)}">${lines}<span class="hs__sc">${
+              it.c
+            }</span></th>`;
+          })
           .join('') +
-        '<th class="hs__code hs__sumth"><b>前 3 合计</b><span class="hs__sc">亿份</span></th>';
+        '<th class="hs__code hs__sumth"><i class="hs__nl">前 3 合计</i><span class="hs__sc">亿份</span></th>';
 
       tbody.innerHTML = labels
         .map((l, j) => {
@@ -239,7 +245,9 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
   }
 
   .hs .hs__wrap {
-    overflow-x: auto;
+    /* 上下左右都能滚：行多了在框里滚，表头粘住不动 */
+    overflow: auto;
+    max-height: 68vh;
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--bg);
@@ -272,6 +280,9 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
     position: sticky;
     top: 0;
     background: var(--bg);
+    /* 必须压住下面的数据行，否则滚动时行会盖在表头上 */
+    z-index: 3;
+    border-bottom: 1px solid var(--border);
   }
 
   .hs .hs__date {
@@ -286,20 +297,27 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
     font-variant-numeric: tabular-nums;
   }
 
+  /* 表头左上/右上角的两格要压住所有东西 */
+  .hs thead th.hs__date,
+  .hs thead th.hs__sumth {
+    z-index: 4;
+  }
+
   .hs .hs__code {
-    width: 64px;
-    min-width: 58px;
-    /* 表头放全名，长名字按字往下折，不截断 */
-    white-space: normal;
-    word-break: break-all;
+    width: 62px;
+    min-width: 56px;
     vertical-align: bottom;
     line-height: 1.25;
     padding: 6px 4px;
   }
 
-  .hs .hs__code b {
+  /* 名字按语义分行，每段自己一行，不参与折行 */
+  .hs .hs__nl {
+    display: block;
+    font-style: normal;
     font-weight: 500;
     font-size: 10px;
+    white-space: nowrap;
     letter-spacing: -0.2px;
   }
 
@@ -373,7 +391,6 @@ const payload = JSON.stringify({ dates: rawDates, items: rawItems });
     }
     .hs__code {
       min-width: 54px;
-      max-width: 66px;
     }
   }
 </style>
