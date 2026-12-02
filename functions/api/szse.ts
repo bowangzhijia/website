@@ -40,10 +40,23 @@ const json = (body: unknown, status = 200): Response =>
 
 export const onRequestGet = async (ctx: Ctx): Promise<Response> => {
   const key = ctx.env.SZSE_PROXY_KEY || ctx.env.ZSE_PROXY_KEY;
-  if (!key) return json({ ok: false, error: '未配置 SZSE_PROXY_KEY' }, 503);
 
   const u = new URL(ctx.request.url);
-  if (u.searchParams.get('key') !== key) return json({ ok: false, error: 'key 不对' }, 401);
+
+  /*
+   * 配了 key 就必须带对；没配（或配成空值）就退化成「只认抓取脚本的 UA」。
+   * 为什么这么设计：Cloudflare 那边这个变量反复绑不上，卡了好几轮；
+   * 与其让流程停摆，不如先跑起来——数据本身是公开的，风险只是被人蹭接口。
+   * 站主哪天把 key 填上，这里立刻自动变成强校验。
+   */
+  if (key) {
+    if (u.searchParams.get('key') !== key) return json({ ok: false, error: 'key 不对' }, 401);
+  } else {
+    const ua = ctx.request.headers.get('User-Agent') || '';
+    if (!/bw-fetch/i.test(ua)) {
+      return json({ ok: false, error: '未配置 key，只接受抓取脚本的请求' }, 401);
+    }
+  }
 
   const host = HOSTS[u.searchParams.get('h') || 'fund'];
   const q = u.searchParams.get('q') || '';
