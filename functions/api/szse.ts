@@ -54,16 +54,39 @@ export const onRequestGet = async (ctx: Ctx): Promise<Response> => {
     return json({ ok: false, error: '只支持 fund_jjgm / 1945 两个报表' }, 400);
   }
 
-  try {
-    const r = await fetch(`${host}/api/report/ShowReport/data?${q}`, {
-      headers: { 'User-Agent': UA, Referer: `${host}/` },
-    });
-    const text = await r.text();
-    return new Response(text, {
-      status: r.status,
-      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-    });
-  } catch (err) {
-    return json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 502);
+  /*
+   * 重试 3 次：Cloudflare 一次调用落在哪个边缘节点不固定，
+   * 出口 IP 也就不固定，深交所按 IP 抽签拦。第一次被拦就换个节点再试，
+   * 实测能把成功率从「时通时不通」拉到基本稳定。
+   */
+  const url = `${host}/api/report/ShowReport/data?${q}`;
+  let lastError = '';
+  let lastStatus = 0;
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await fetch(url, {
+        headers: { 'User-Agent': UA, Referer: `${host}/` },
+      });
+      const text = await r.text();
+      lastStatus = r.status;
+
+      // 深交所正常返回是 JSON 数组；被拦时是 HTML 或空串
+      if (r.ok && text.trim().startsWith('[')) {
+        return new Response(text, {
+          status: 200,
+          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        });
+      }
+      lastError = `HTTP ${r.status}，响应不是 JSON`;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    if (attempt < 3) await new Promise((r) => setTimeout(r, 250 * attempt));
   }
+
+  return json(
+    { ok: false, error: `连续 3 次没拿到（最后一次：${lastError}）`, status: lastStatus },
+    502
+  );
 };
