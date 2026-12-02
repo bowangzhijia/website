@@ -24,6 +24,30 @@ const snapMap = new Map(latest.rows.map((r) => [r.c, r]));
 const hs300 = baskets.find((b) => b.id === 'hs300');
 const codes = new Set(hs300.codes);
 
+/*
+ * 深市当天没发布时，latest.rows 里没有那几只，直接跳过会导致整列消失——
+ * 表格上看起来像"这只 ETF 不存在"，比显示「未出」更误导。
+ * 从最近几天的每日快照里捞名字，保证列一直在。
+ */
+const NAME_SRC = join(ROOT, 'src', 'data', 'etf-share', 'daily');
+const nameMap = new Map();
+if (existsSync(NAME_SRC)) {
+  const files = readdirSync(NAME_SRC)
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .slice(-15);
+  for (const f of files) {
+    try {
+      const snap = JSON.parse(readFileSync(join(NAME_SRC, f), 'utf8'));
+      for (const it of snap.items || []) {
+        if (it?.code && it?.name && !nameMap.has(it.code)) nameMap.set(it.code, it.name);
+      }
+    } catch {
+      /* 坏文件跳过 */
+    }
+  }
+}
+
 // 拼份额
 const shareMap = new Map();
 for (const f of readdirSync(HS_DIR)) {
@@ -79,7 +103,6 @@ console.log(`日期 ${dates[0]} ~ ${dates[dates.length - 1]}（${dates.length} �
 const items = [];
 for (const c of hs300.codes) {
   const r = snapMap.get(c);
-  if (!r) continue;
   // series = 每日 Δ份额（用于看申赎规模）；shares = 当日绝对份额（用于判断这笔申赎相对盘子有多大）
   const series = [];
   const shares = [];
@@ -90,13 +113,14 @@ for (const c of hs300.codes) {
     shares.push(s2 ? Math.round((s2 / 1e8) * 100) / 100 : null);
   }
   const lastShare = shareMap.get(dates[dates.length - 1])?.get(c);
-  if (!series.some((v) => v !== null)) continue;
+  // 历史一条都没有、latest 里也没有，才真的不要这只
+  if (!series.some((v) => v !== null) && !r) continue;
   items.push({
     c,
-    n: r.n,
-    scale: r.sc,
+    n: r?.n || nameMap.get(c) || c,
+    scale: r?.sc ?? null,
     s: lastShare ? Math.round((lastShare / 1e8) * 100) / 100 : null,
-    px: r.px,
+    px: r?.px ?? null,
     series,
     shares,
   });

@@ -1,4 +1,11 @@
 ---
+
+/**
+ * 净申赎显示：没数据写「未出」，没变化写「不变」。
+ * 横线和 0 都太容易被当成真实数值——0 到底是没变还是没抓到，读者分不出来。
+ */
+const flowText = (v: number | null | undefined, digits = 2): string =>
+  v == null ? '未出' : v === 0 ? '不变' : (v > 0 ? '+' : '') + v.toFixed(digits);
 import ShareTable from './ShareTable.astro';
 import FlowChart from './FlowChart.astro';
 import FlowTable from './FlowTable.astro';
@@ -175,7 +182,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                               <td class="code">{m.c}</td>
                               <td class="nm">{m.n}</td>
                               <td class={`r amt ${m.amt > 0 ? 'up' : m.amt < 0 ? 'down' : 'dim'}`}>
-                                {m.amt === 0 ? '—' : (m.amt > 0 ? '+' : '') + m.amt.toFixed(2)}
+                                {flowText(m.amt)}
                               </td>
                               <td class="r dim">{m.s.toFixed(2)}</td>
                             </tr>
@@ -233,7 +240,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                               <td class="code">{m.c}</td>
                               <td class="nm">{m.n}</td>
                               <td class={`r amt ${(m.amt ?? 0) > 0 ? 'up' : (m.amt ?? 0) < 0 ? 'down' : 'dim'}`}>
-                                {m.amt == null ? '—' : (m.amt > 0 ? '+' : '') + m.amt.toFixed(2)}
+                                {flowText(m.amt)}
                               </td>
                               <td class="r dim">{m.sc.toFixed(2)}</td>
                             </tr>
@@ -290,7 +297,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                               <td class="code">{m.c}</td>
                               <td class="nm">{m.n}</td>
                               <td class={`r amt ${(m.amt ?? 0) > 0 ? 'up' : (m.amt ?? 0) < 0 ? 'down' : 'dim'}`}>
-                                {m.amt == null ? '—' : (m.amt > 0 ? '+' : '') + m.amt.toFixed(2)}
+                                {flowText(m.amt)}
                               </td>
                               <td class="r dim">{m.sc.toFixed(2)}</td>
                             </tr>
@@ -331,7 +338,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                         <td class="code">{a.c}</td>
                         <td class="nm">{a.n}</td>
                         <td class={`r amt ${a.amt == null ? 'dim' : a.amt > 0 ? 'up' : a.amt < 0 ? 'down' : 'dim'}`}>
-                          {a.amt == null ? '—' : (a.amt > 0 ? '+' : '') + a.amt}
+                          {flowText(a.amt)}
                         </td>
                         <td class="r dim">{a.sc}</td>
                         <td class="an__tag">
@@ -442,7 +449,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
     const hasPrice = rows.some((r) => r.amt != null);
 
     const sign = (v: number | null, suffix = '') =>
-      v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(2) + suffix;
+      v == null ? '未出' : v === 0 ? '不变' : (v > 0 ? '+' : '') + v.toFixed(2) + suffix;
     const tone = (v: number | null) => (v == null || v === 0 ? '' : v > 0 ? 'up' : 'down');
 
     const render = (list: any[]) => {

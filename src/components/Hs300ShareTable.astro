@@ -90,7 +90,9 @@
 
     let period: Period = 'day';
 
-    const fmtScale = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(1)) + '亿';
+    // 规模可能为空（深市当天没数据、latest 里也没有），不能直接 toFixed
+    const fmtScale = (v: number | null | undefined) =>
+      v == null ? '' : (v >= 100 ? Math.round(v) : v.toFixed(1)) + '亿';
 
     const bucketOf = (d: string): string => {
       if (period === 'week') {
@@ -146,27 +148,43 @@
       };
     };
 
-    /** 一格两排：上排份额存量（灰），下排净申赎（红绿） */
+    /**
+     * 一格两排：上排份额存量（灰），下排净申赎（红绿）。
+     * 没数据写「未出」，没变化写「不变」——横线和 0 都容易被当成真的 0。
+     * 合计格没有份额概念，上排留空。
+     */
     const cellHtml = (delta: number | null, share: number | null | undefined, sum = false) => {
       const base = share == null ? null : Math.round(share * 10) / 10;
-      if (delta == null && base == null) {
-        return `<td class="hs__cell${sum ? ' hs__sum' : ''}"><span class="hs__sh">—</span><em>—</em></td>`;
-      }
-      const val = Math.round((delta || 0) * 10) / 10;
-      const tone = val === 0 ? '' : val > 0 ? 'hs-up' : 'hs-down';
-      const pct = base != null && base - val !== 0 ? ((val / (base - val)) * 100).toFixed(1) : null;
+      const val = delta == null ? null : Math.round(delta * 10) / 10;
+
+      const top = sum
+        ? ''
+        : base == null
+          ? // 整格都没数据时只写一次「未出」，上下两排都写太吵
+            val == null
+            ? ''
+            : '<span class="hs__sh hs__na">未出</span>'
+          : `<span class="hs__sh">${base.toFixed(1)}</span>`;
+
+      const bottom =
+        val == null
+          ? '<em class="hs__na">未出</em>'
+          : val === 0
+            ? '<em class="hs__na">不变</em>'
+            : `<em class="${val > 0 ? 'hs-up' : 'hs-down'}">${(val > 0 ? '+' : '') + val.toFixed(1)}</em>`;
+
+      const pct =
+        base != null && val != null && base - val !== 0
+          ? ((val / (base - val)) * 100).toFixed(1)
+          : null;
       const tip =
-        base == null
+        base == null || val == null
           ? ''
           : `份额 ${base.toFixed(1)} 亿份，期间 ${val > 0 ? '+' : ''}${val.toFixed(1)} 亿份${
               pct ? `（${Number(pct) > 0 ? '+' : ''}${pct}%）` : ''
             }`;
-      return (
-        `<td class="hs__cell${sum ? ' hs__sum' : ''}"${tip ? ` title="${tip}"` : ''}>` +
-        `<span class="hs__sh">${base == null ? '—' : base.toFixed(1)}</span>` +
-        `<em class="${tone}">${val === 0 ? '0' : (val > 0 ? '+' : '') + val.toFixed(1)}</em>` +
-        `</td>`
-      );
+
+      return `<td class="hs__cell${sum ? ' hs__sum' : ''}"${tip ? ` title="${tip}"` : ''}>${top}${bottom}</td>`;
     };
 
     const render = () => {
@@ -381,6 +399,15 @@
     display: block;
     font-size: 10px;
     color: var(--muted);
+  }
+
+  /* 「未出」「不变」：灰、不倾斜，和红绿数字区分开 */
+  .hs .hs__na {
+    font-style: normal;
+    font-size: 10px;
+    color: var(--muted);
+    opacity: 0.75;
+    letter-spacing: -0.02em;
   }
 
   .hs .hs__cell em {
