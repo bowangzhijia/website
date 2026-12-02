@@ -588,7 +588,12 @@ async function collectDay(date) {
     }
   }
 
-  if (snap.partial && prevSnap && !prevSnap.partial && prevSnap.items.length > snap.items.length) {
+  /*
+   * 不再要求「旧的那份是完整的」：旧份 partial、但只数明显更多（比如深市抓到了 781 只），
+   * 也不能被这次只有沪市的版本覆盖。2026-12-02 凌晨就踩过：GitHub 的 runner 连不上深交所，
+   * 把本机抓好的 1720 只盖成了 935 只，页面深市整片消失。
+   */
+  if (snap.partial && prevSnap && prevSnap.items.length > snap.items.length + 50) {
     console.warn(
       `   已有完整快照（${prevSnap.items.length} 只），本次只有 ${snap.items.length} 只（深市没抓到），保留旧的`
     );
