@@ -167,6 +167,8 @@ async function fetchSseLatest(fromDate) {
  * 没配就只直连。一旦直连失败就记住，后面几十页直接走代理，不再白等重试。
  */
 let szseDirectDead = false;
+/** 深市当天份额还没发布（主源返回的是上一个交易日的值）——记下来，别再翻 1945 那 78 页 */
+let szsePending = false;
 
 async function fetchSzse(url, headers, label, tries = 3) {
   const proxy = process.env.SZSE_PROXY;
@@ -207,6 +209,20 @@ async function fetchSzseShares(date) {
     `&TABKEY=tab1&txtStart=${date}&txtEnd=${date}`;
   const first = await fetchSzse(`${base}&PAGENO=1`, H_SZSE_FUND, `深交所份额 ${date} p1`);
   if (!first?.[0]) return new Map();
+
+  /*
+   * 早退：第一页的 size_date 不是当天，说明份额还没发布（返回的是上一个交易日的值）。
+   * 这时候再翻剩下 54 页纯属白打——晚间每半小时抓一次的话就是 330 页/晚，
+   * 很容易被深交所限流。查一页就知道了。
+   */
+  const rows0 = first[0].data || [];
+  const stamp = String(rows0[0]?.size_date || '').slice(0, 10);
+  if (!rows0.length || (stamp && stamp !== date)) {
+    szsePending = true;
+    console.log(`   深市未发布（接口给的是 ${stamp || '空'} 的数据），本轮不翻分页`);
+    return new Map();
+  }
+  szsePending = false;
 
   const pageCount = Number(first[0]?.metadata?.pagecount || 1);
   const map = new Map();
@@ -517,7 +533,7 @@ async function collectDay(date) {
         `   深市主源 ${checked} 只里 ${stale} 只份额与最近快照相同——fund_jjgm 已停止更新，改用 1945 备源`
       );
       szseMain = new Map();
-      szseBackup = await fetchSzseList();
+      if (!szsePending) szseBackup = await fetchSzseList();
       console.log(`   深市（1945 备源）：${szseBackup.size} 只`);
     }
   }
@@ -526,7 +542,7 @@ async function collectDay(date) {
   // 只在主源件数异常时拉，日常不拉，省请求。
   if (szseMain.size < 600) {
     console.log('   深市主源件数偏少，拉 1945 列表对照…');
-    szseBackup = await fetchSzseList();
+    if (!szsePending) szseBackup = await fetchSzseList();
     console.log(`   深市（1945 备源）：${szseBackup.size} 只`);
   }
 
