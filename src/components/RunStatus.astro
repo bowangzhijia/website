@@ -67,6 +67,22 @@ const label = `${Number(m)}月${Number(d)}日`;
       return `${Number(parts[1])}月${Number(parts[2])}日`;
     };
 
+    /**
+     * 从 from（含次日）到北京今天之间，隔了几个工作日。
+     * 用来判断「是不是漏跑了」——周末不算，周一早上不会因为周五跑完就误报。
+     */
+    const tradingDaysSince = (from: string): number => {
+      let n = 0;
+      const d = new Date(`${from}T00:00:00Z`);
+      const end = new Date(`${bjToday()}T00:00:00Z`);
+      while (d < end) {
+        d.setUTCDate(d.getUTCDate() + 1);
+        const wd = d.getUTCDay();
+        if (wd !== 0 && wd !== 6) n++;
+      }
+      return n;
+    };
+
     if (dateLabel && dataDate) {
       const today = bjToday();
       // 周末不开市，不该说「今天待更新」
@@ -140,6 +156,23 @@ const label = `${Number(m)}月${Number(d)}日`;
           .join('');
 
         toggle.hidden = false;
+
+        /*
+         * 断更预警：最近一次运行之后，已经隔了至少一个工作日，
+         * 而且现在是中午之后（当天该跑的那几次早就该跑了）。
+         * 最常见的原因是 GitHub token 过期、或者 cron-job.org 那个任务停了。
+         */
+        const lastDay = new Date(Date.parse(last.created_at) + 8 * 3600e3)
+          .toISOString()
+          .slice(0, 10);
+        const bjHour = Number(new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 13));
+        const stale = tradingDaysSince(lastDay);
+
+        if (!running && stale >= 1 && bjHour >= 12) {
+          state.textContent = `⚠ 已 ${stale} 个交易日没有运行记录，检查 cron-job.org 任务或 GitHub token 是否过期`;
+          state.classList.add('is-bad');
+          dot.className = 'rs__dot is-bad';
+        }
       })
       .catch(() => {
         dot.className = 'rs__dot is-unknown';
