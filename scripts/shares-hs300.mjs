@@ -125,7 +125,26 @@ for (const c of hs300.codes) {
     shares,
   });
 }
-items.sort((a, b) => (b.scale || 0) - (a.scale || 0));
+/*
+ * 列顺序：按 2026-12-02 收盘的规模从大到小排一次，之后固定。
+ * 不每天重排——规模天天变，重排会让列左右跳，同一只 ETF 每次都得重新找。
+ * 以后新增的品种（不在表里）按规模排到最后。
+ */
+const ORDER = [
+  '510300', '510310', '510330', '159919', '159925', '515330', '510360',
+  '159673', '510350', '515380', '515390', '515660', '159300', '510380',
+  '510320', '510390', '563520', '515310', '561930', '515360', '515130',
+  '510370', '515350', '159393', '159330',
+];
+
+items.sort((a, b) => {
+  const ia = ORDER.indexOf(a.c);
+  const ib = ORDER.indexOf(b.c);
+  if (ia >= 0 && ib >= 0) return ia - ib;
+  if (ia >= 0) return -1;
+  if (ib >= 0) return 1;
+  return (b.scale || 0) - (a.scale || 0);
+});
 
 const out = { dates: dates.slice(1), items };
 writeFileSync(OUT, JSON.stringify(out));
