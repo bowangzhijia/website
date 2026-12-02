@@ -12,16 +12,14 @@ interface Env {
 }
 
 export const onRequestGet = async ({ env }: { env: Env }): Promise<Response> => {
+  const all = env as unknown as Record<string, unknown>;
   const flags = {
     SZSE_PROXY_KEY: Boolean(env.SZSE_PROXY_KEY),
     ZSE_PROXY_KEY: Boolean(env.ZSE_PROXY_KEY),
     GH_TOKEN: Boolean(env.GH_TOKEN),
     SITE_PASSWORD: Boolean(env.SITE_PASSWORD),
-    // 变量名的长度也有用：手误多打空格时会比正确名字长
-    sizes: {
-      SZSE_PROXY_KEY: env.SZSE_PROXY_KEY?.length ?? 0,
-      ZSE_PROXY_KEY: env.ZSE_PROXY_KEY?.length ?? 0,
-    },
+    // 真实存在的变量名（只列名字不列值）：名字打错、带空格时一眼能看出来
+    keys: Object.keys(all).filter((k) => /PROXY|SZSE|GH|PASSWORD|TOKEN/i.test(k)).sort(),
   };
 
   return new Response(JSON.stringify(flags, null, 2), {
