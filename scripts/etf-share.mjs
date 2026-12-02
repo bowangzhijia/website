@@ -185,7 +185,7 @@ async function fetchSzse(url, headers, label, tries = 3) {
     const h = u.hostname.startsWith('www') ? 'www' : 'fund';
     const q = u.search.replace(/^\?/, '');
     const via = await fetchJson(
-      `${proxy}&h=${h}&q=${encodeURIComponent(q)}`,
+      `${proxy}${proxy.includes('?') ? '&' : '?'}h=${h}&q=${encodeURIComponent(q)}`,
       { 'User-Agent': 'bw-fetch/1.0' },
       `${label}（代理）`,
       2
