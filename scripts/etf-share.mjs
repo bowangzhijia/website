@@ -160,42 +160,41 @@ async function fetchSseLatest(fromDate) {
 // ============================================================
 
 /**
- * 深交所专用：直连不通就走 Cloudflare 代理。
+ * 深交所专用：优先走 Cloudflare 代理，代理挂了再回退直连。
  *
- * GitHub 的 runner 十次里通一次，本地宽带被整段封——以前只能靠站主开手机热点。
- * 代理地址走环境变量 SZSE_PROXY（形如 https://站点/api/szse?key=xxx），
- * 没配就只直连。一旦直连失败就记住，后面几十页直接走代理，不再白等重试。
+ * 为什么代理优先：GitHub 的 runner 已经连续几天连不上了（深交所按 IP 段拦机房），
+ * 每轮先试一次直连纯属浪费一个来回。反过来，代理如果哪天被墙，
+ * 直连还能顶上——之前它一直挺好用。
+ * 代理地址走环境变量 SZSE_PROXY（形如 https://站点/api/szse?key=xxx），没配就只直连。
  */
-let szseDirectDead = false;
+let szseProxyDead = false;
 /** 深市当天份额还没发布（主源返回的是上一个交易日的值）——记下来，别再翻 1945 那 78 页 */
 let szsePending = false;
 
 async function fetchSzse(url, headers, label, tries = 3) {
   const proxy = process.env.SZSE_PROXY;
 
-  if (!szseDirectDead || !proxy) {
-    const direct = await fetchJson(url, headers, label, proxy ? 1 : tries);
-    if (direct?.[0]?.data?.length) return direct;
-    if (proxy) szseDirectDead = true;
-    else return direct;
+  if (proxy && !szseProxyDead) {
+    try {
+      const u = new URL(url);
+      const h = u.hostname.startsWith('www') ? 'www' : 'fund';
+      const q = u.search.replace(/^\?/, '');
+      const via = await fetchJson(
+        `${proxy}${proxy.includes('?') ? '&' : '?'}h=${h}&q=${encodeURIComponent(q)}`,
+        { 'User-Agent': 'bw-fetch/1.0' },
+        `${label}（代理）`,
+        2
+      );
+      if (via?.[0]) return via;
+    } catch {
+      /* 落到直连 */
+    }
+    // 代理这两次都不行，本轮不再试它，直接走直连
+    szseProxyDead = true;
+    console.warn(`   ${label}：代理不通，本轮改走直连`);
   }
 
-  if (!proxy) return null;
-
-  try {
-    const u = new URL(url);
-    const h = u.hostname.startsWith('www') ? 'www' : 'fund';
-    const q = u.search.replace(/^\?/, '');
-    const via = await fetchJson(
-      `${proxy}${proxy.includes('?') ? '&' : '?'}h=${h}&q=${encodeURIComponent(q)}`,
-      { 'User-Agent': 'bw-fetch/1.0' },
-      `${label}（代理）`,
-      2
-    );
-    return via?.[0] ? via : null;
-  } catch {
-    return null;
-  }
+  return fetchJson(url, headers, label, tries);
 }
 
 /**
