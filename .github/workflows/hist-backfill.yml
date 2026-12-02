@@ -39,10 +39,8 @@ on:
   push:
     paths:
       - 'scripts/.backfill-trigger'
-  # 深交所时通时不通，封的时候谁跑都没用。每天探一次，
-  # 通了就自动补齐并部署，不用人盯。
-  schedule:
-    - cron: '20 19 * * *'
+  # 不挂定时了：GitHub 的 runner 连不上深交所，每天空跑一次没意义。
+  # 需要补历史时提交 scripts/.backfill-trigger 触发，或手动 Run workflow。
 
 permissions:
   contents: write

@@ -1,9 +1,9 @@
 # 每交易日生成「ETF 份额异动」，抓不到就等下一个时段重试。
 #
-# 为什么要排四个时段：交易所接口对境外 IP 是抽签——同一个脚本，
-# 有的出口 IP 全通，有的上交所 403、深交所超时。单靠一次跑，失败率不低。
-# 脚本会检查当天的文章是否已生成，有就跳过，所以多排几次不浪费请求。
-# 22:30 那次就是为了补「上交所 20:30 还没发全」的情况。
+# 什么时候跑：全部由外部定时器决定（cron-job.org 每天 11 次打这个接口）。
+# GitHub 自带的 schedule 已经去掉——它实测能漂几小时，当闹钟不合格。
+# 交易所接口对境外 IP 是抽签，深市现在统一走 Cloudflare 代理（functions/api/szse.ts），
+# 所以不再依赖 runner 抽到什么 IP。
 #
 # 抓取、提交、构建、部署必须放在同一个 job：
 # 用 GITHUB_TOKEN 推上去的提交不会再触发别的 workflow（GitHub 防止无限递归），
@@ -12,19 +12,10 @@
 name: ETF 份额异动
 
 on:
-  schedule:
-    # 只留两次兜底。
-    #
-    # 密集轮询交给外部定时器（cron-job.org 之类），GitHub 自己的 cron 延迟能到几小时
-    # （实测 20:30 的排程跑到凌晨 2:49），排得密也只会挤在一起。
-    # 这里保留两次的意义是：万一外部定时器挂了/欠费，数据不至于断更。
-    #
-    # 20:30（UTC 12:30）当晚主时段
-    - cron: '30 12 * * 1-5'
-    # 22:30（UTC 14:30）当晚补位：上交所经常 20:30 还没出全，22:30 基本齐了
-    - cron: '30 14 * * 1-5'
-    # 次日 09:10（UTC 01:10）官方口径的「T+1 早间」，最可信的一次
-    - cron: '10 1 * * 1-5'
+  # 不再挂 schedule：GitHub 自带的 cron 实测能漂几小时到十几小时
+  # （20:30 的排程跑到凌晨 1:16，09:10 的跑到 10:53），当闹钟不合格。
+  # 定时全部交给外部（cron-job.org 每天 11 次，按点打这个接口），
+  # 真要临时补一轮，站点上的「立即抓取」按钮就是入口。
   workflow_dispatch:
     inputs:
       deep:
@@ -83,23 +74,12 @@ jobs:
           elif [ -n "${{ github.event.inputs.from }}" ] && [ -n "${{ github.event.inputs.to }}" ]; then
             echo "分段回溯 ${{ github.event.inputs.from }} ~ ${{ github.event.inputs.to }}"
             node scripts/etf-share.mjs --from=${{ github.event.inputs.from }} --to=${{ github.event.inputs.to }}
-          elif [ -n "${{ github.event.schedule }}" ]; then
-          case "${{ github.event.schedule }}" in
-            # 20:30 是当晚主时段，走正常模式（抓不到就退出，等后面几次）
-            "30 12 * * 1-5")
-              echo "晚间首跑：正常抓取并出文章"
-              node scripts/etf-share.mjs ;;
-            # 22:30 上交所份额基本齐了，再核一遍；20:30 没抓到的这时候补上
-            "30 14 * * 1-5")
-              echo "晚间补位：复核当日份额"
-              node scripts/etf-share.mjs --refresh ;;
-            *)
-              echo "补抓/复核：重抓一遍，有修正就覆盖"
-              node scripts/etf-share.mjs --refresh ;;
-          esac
           else
-            echo "手动触发：正常抓取"
-            node scripts/etf-share.mjs
+            # 外部定时器（cron-job.org）、站点按钮都是这个分支。
+            # 统一走 --refresh：今天有数据就刷新今天，没有就往前找一天
+            # （早上那次正好把昨天缺的深市份额补上）。
+            echo "定时/手动触发：复核并补齐"
+            node scripts/etf-share.mjs --refresh
           fi
 
       - name: 提交
