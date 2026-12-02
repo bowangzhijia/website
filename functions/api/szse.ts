@@ -15,6 +15,8 @@
 
 interface Env {
   SZSE_PROXY_KEY?: string;
+  /** 兼容首次配置时手误少写一个 S 的版本（ZSE_），改名后可删 */
+  ZSE_PROXY_KEY?: string;
 }
 
 interface Ctx {
@@ -37,7 +39,7 @@ const json = (body: unknown, status = 200): Response =>
   });
 
 export const onRequestGet = async (ctx: Ctx): Promise<Response> => {
-  const key = ctx.env.SZSE_PROXY_KEY;
+  const key = ctx.env.SZSE_PROXY_KEY || ctx.env.ZSE_PROXY_KEY;
   if (!key) return json({ ok: false, error: '未配置 SZSE_PROXY_KEY' }, 503);
 
   const u = new URL(ctx.request.url);
