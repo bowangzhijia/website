@@ -114,7 +114,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
           <strong>{data.date} 的深市份额还没发布。</strong>
           沪市 {data.date} 已公布（{rows.filter((r: any) => r.m === 'sh').length} 只），深交所按规则 T+1 盘前才出，
           深市约 780 只暂缺，<strong>净流入会偏小</strong>，深市数据到了会自动补全。
-          今天的份额两市都要<strong>收盘后（17:00 之后）</strong>才陆续发布。
+          今天的份额两市都要<strong>晚上 22:00 之后</strong>才陆续发布。
         </p>
       ) : null}
 
