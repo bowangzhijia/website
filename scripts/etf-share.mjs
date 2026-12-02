@@ -2275,13 +2275,6 @@ async function main() {
     return;
   }
 
-  // 今天已经成功复核过就不再重抓：早上连着触发三四次，每次都翻 55 页深市，
-  // 纯浪费还可能触发限速。
-  if (args.refresh && refreshedToday(today)) {
-    console.log(`${today} 已经成功复核过，本次跳过`);
-    return;
-  }
-
   /*
    * 晚间首跑只看今天，不往前找。
    *
@@ -2305,6 +2298,16 @@ async function main() {
   for (let i = 0; i <= LOOKBACK_DAYS; i++) {
     const d = shiftDate(today, -i);
     if (isWeekend(d)) continue;
+    /*
+     * 按「被处理的这一天」去重，不是按今天。
+     * 以前按今天记一次，导致早上复核完昨天、晚上就不抓今天了——
+     * 现在所有定时都走 --refresh，这个坑必须按天记。
+     */
+    if (args.refresh && refreshedToday(d)) {
+      console.log(`${d} 已经成功复核过，本次跳过`);
+      await buildHistory();
+      return;
+    }
     // 这一天的文章已经有了，说明当天已经成功跑过一次，后面几个时段不用再抓。
     // --refresh 是例外：晚间先出结果，次日早上再抓一遍核对，交易所若有修正就覆盖。
     if (args.article && articleDone(d) && !args.force && !args.refresh) {
@@ -2320,7 +2323,7 @@ async function main() {
       await buildHistory();
       // 复核成功后打个标记，同一天后面的几次触发直接跳过。
       // 但深市还没齐的那版不算完成——第二天深市到了要能再抓一次把它补上。
-      if (args.refresh && !snap.partial) markRefreshed(today);
+      if (args.refresh && !snap.partial) markRefreshed(d);
       return;
     }
     await sleep(1000);
