@@ -71,6 +71,9 @@ jobs:
           cache: 'npm'
 
       - name: 抓份额并生成文章
+        env:
+          # 深交所直连十次九不通，配了这个就走 Cloudflare 代理（见 functions/api/szse.ts）
+          SZSE_PROXY: ${{ secrets.SZSE_PROXY }}
         run: |
           # 手动触发时若带 inputs.deep，走深度回溯（行业明细历史扩展用，
           # 请求量大，只在深交所未限流时跑）

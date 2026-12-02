@@ -160,6 +160,43 @@ async function fetchSseLatest(fromDate) {
 // ============================================================
 
 /**
+ * 深交所专用：直连不通就走 Cloudflare 代理。
+ *
+ * GitHub 的 runner 十次里通一次，本地宽带被整段封——以前只能靠站主开手机热点。
+ * 代理地址走环境变量 SZSE_PROXY（形如 https://站点/api/szse?key=xxx），
+ * 没配就只直连。一旦直连失败就记住，后面几十页直接走代理，不再白等重试。
+ */
+let szseDirectDead = false;
+
+async function fetchSzse(url, headers, label, tries = 3) {
+  const proxy = process.env.SZSE_PROXY;
+
+  if (!szseDirectDead || !proxy) {
+    const direct = await fetchJson(url, headers, label, proxy ? 1 : tries);
+    if (direct?.[0]?.data?.length) return direct;
+    if (proxy) szseDirectDead = true;
+    else return direct;
+  }
+
+  if (!proxy) return null;
+
+  try {
+    const u = new URL(url);
+    const h = u.hostname.startsWith('www') ? 'www' : 'fund';
+    const q = u.search.replace(/^\?/, '');
+    const via = await fetchJson(
+      `${proxy}&h=${h}&q=${encodeURIComponent(q)}`,
+      {},
+      `${label}（代理）`,
+      2
+    );
+    return via?.[0] ? via : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 主源：fund_jjgm 按日拿全市场。
  * 不传 txtDm 就是全市场，单页固定 20 条，1088 只需 55 页。
  * 返回的是全部基金（含 LOF / 封闭式），用「代码 15 开头 + 名称含 ETF」过滤。
@@ -168,7 +205,7 @@ async function fetchSzseShares(date) {
   const base =
     'https://fund.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=fund_jjgm' +
     `&TABKEY=tab1&txtStart=${date}&txtEnd=${date}`;
-  const first = await fetchJson(`${base}&PAGENO=1`, H_SZSE_FUND, `深交所份额 ${date} p1`);
+  const first = await fetchSzse(`${base}&PAGENO=1`, H_SZSE_FUND, `深交所份额 ${date} p1`);
   if (!first?.[0]) return new Map();
 
   const pageCount = Number(first[0]?.metadata?.pagecount || 1);
@@ -186,7 +223,7 @@ async function fetchSzseShares(date) {
   take(first[0].data);
 
   for (let p = 2; p <= pageCount; p++) {
-    const j = await fetchJson(`${base}&PAGENO=${p}`, H_SZSE_FUND, `深交所份额 p${p}`);
+    const j = await fetchSzse(`${base}&PAGENO=${p}`, H_SZSE_FUND, `深交所份额 p${p}`);
     if (!j?.[0]) break; // 断了就用手上已有的，别把整批丢掉
     take(j[0].data);
     await sleep(120); // 别打太快
@@ -201,7 +238,7 @@ async function fetchSzseList() {
     const url =
       'https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1945' +
       `&TABKEY=tab1&PAGENO=${p}&random=0.${p}`;
-    const j = await fetchJson(url, H_SZSE, `深交所列表 p${p}`, 2);
+    const j = await fetchSzse(url, H_SZSE, `深交所列表 p${p}`, 2);
     const blk = j?.[0];
     if (!blk) break;
     for (const r of blk.data || []) {
