@@ -2364,6 +2364,7 @@ async function main() {
       return;
     }
     refreshBoard(today);
+    ensureNav(); // 先换净值口径，文章里的金额才是对的
     if (args.article) generateArticle(today);
     await buildHistory();
     return;
@@ -2393,6 +2394,7 @@ async function main() {
     const snap = await collectDay(d);
     if (snap) {
       refreshBoard(d);
+      ensureNav();
       if (args.article) generateArticle(d);
       await buildHistory();
       // 复核成功后打个标记，同一天后面的几次触发直接跳过。
@@ -2429,6 +2431,15 @@ async function main() {
  * 只对份额有变动的品种抓净值，通常几百只，一两分钟。
  * 抓失败不影响主流程——金额会保留收盘价口径。
  */
+let navDone = false;
+
+/** 净值重算只跑一次（深市/复核模式可能连着写好几天） */
+function ensureNav() {
+  if (navDone || !wroteBoard) return;
+  navDone = true;
+  runNavRecalc();
+}
+
 function runNavRecalc() {
   try {
     execFileSync(process.execPath, [join(ROOT, 'scripts', 'latest-nav.mjs')], {
@@ -2455,7 +2466,7 @@ function refreshHs300Track() {
 
 main()
   .then(() => {
-    if (wroteBoard) runNavRecalc();
+    ensureNav(); // 兜底：直接指定日期的路径也会走到这里
     refreshHs300Track();
   })
   .catch((err) => {

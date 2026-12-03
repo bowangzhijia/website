@@ -50,6 +50,11 @@ const navByCode = new Map();
 let done = 0;
 for (const r of latest.rows) {
   if (!r.d) continue;
+  // 同一份 latest 重算（比如只补了债券板块）时不必再抓一遍
+  if (r.nav > 0) {
+    navByCode.set(r.c, r.nav);
+    continue;
+  }
   const nav = await fetchNav(r.c, date);
   if (nav > 0) navByCode.set(r.c, nav);
   done++;
@@ -99,6 +104,19 @@ for (const ind of latest.industries || []) {
   }
   ind.flow = Math.round(sum * 100) / 100;
 }
+// 债券板块（科创债、国债等）也要一起换口径，不然页面下面那几张卡片还是收盘价
+for (const bd of latest.bonds || []) {
+  let sum = 0;
+  for (const m of bd.members || []) {
+    const a = amtByCode.get(m.c);
+    if (a !== undefined) {
+      m.amt = a;
+      sum += a;
+    }
+  }
+  bd.flow = Math.round(sum * 100) / 100;
+}
+
 latest.netAmount = Math.round(latest.rows.reduce((s, r) => s + (r.amt || 0), 0) * 100) / 100;
 latest.hasPrice = true;
 latest.generatedAt = new Date().toISOString();
