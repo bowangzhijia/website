@@ -38,6 +38,19 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = join(ROOT, 'src', 'data', 'etf-share');
 const POSTS_DIR = join(ROOT, 'src', 'content', 'posts');
 
+/**
+ * ETF 全称表（天天基金口径，「沪深300ETF华泰柏瑞」）。
+ * 交易所只给简称（「300ETF」），东财的名字时有时无，显示上不统一。
+ * 这张表是静态的，品种变了才需要更新：scripts/fetch-names.mjs。
+ */
+const NAMES = (() => {
+  try {
+    return JSON.parse(readFileSync(join(DATA_DIR, 'names.json'), 'utf8'));
+  } catch {
+    return {};
+  }
+})();
+
 /** 发到哪个栏目（对应 src/site.config.ts） */
 const COLUMN = 'etf-share';
 
@@ -597,6 +610,17 @@ async function collectDay(date) {
     }
   }
   console.log(`   补价格：${priced}/${snap.items.length} 只`);
+
+  // 名称统一走全称表，别再让「300ETF」这种简称漏到页面上
+  let renamed = 0;
+  for (const it of snap.items) {
+    const full = NAMES[it.code];
+    if (full && full !== it.name) {
+      it.name = full;
+      renamed++;
+    }
+  }
+  if (renamed) console.log(`   名称补全：${renamed} 只`);
 
   /*
    * 防止「残缺覆盖完整」。
