@@ -2364,7 +2364,6 @@ async function main() {
       return;
     }
     refreshBoard(today);
-    ensureNav(); // 先换净值口径，文章里的金额才是对的
     if (args.article) generateArticle(today);
     await buildHistory();
     return;
@@ -2394,7 +2393,6 @@ async function main() {
     const snap = await collectDay(d);
     if (snap) {
       refreshBoard(d);
-      ensureNav();
       if (args.article) generateArticle(d);
       await buildHistory();
       // 复核成功后打个标记，同一天后面的几次触发直接跳过。
@@ -2440,6 +2438,19 @@ function ensureNav() {
   runNavRecalc();
 }
 
+/** 用净值重算历史资金流（读本地净值缓存，不联网，几秒） */
+function runHistoryNav() {
+  try {
+    execFileSync(process.execPath, [join(ROOT, 'scripts', 'rebuild-nav-history.mjs')], {
+      cwd: ROOT,
+      stdio: 'ignore',
+    });
+    console.log('   ✔ 历史资金流已按净值口径重算');
+  } catch (err) {
+    console.warn(`   ⚠ 历史资金流重算失败：${err.message}`);
+  }
+}
+
 function runNavRecalc() {
   try {
     execFileSync(process.execPath, [join(ROOT, 'scripts', 'latest-nav.mjs')], {
@@ -2466,7 +2477,14 @@ function refreshHs300Track() {
 
 main()
   .then(() => {
-    ensureNav(); // 兜底：直接指定日期的路径也会走到这里
+    if (wroteBoard) {
+      /*
+       * 顺序很重要：buildHistory 里算历史资金流用的是收盘价，
+       * 所以必须等它跑完，再用净值把 aggregate 和篮子覆盖回来。
+       */
+      runNavRecalc();
+      runHistoryNav();
+    }
     refreshHs300Track();
   })
   .catch((err) => {

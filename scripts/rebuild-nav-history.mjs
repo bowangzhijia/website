@@ -238,6 +238,27 @@ for (const b of baskets) {
 }
 console.log(`篮子：重算 ${bUpdated} 个`);
 
+/*
+ * 最新一天直接采用看板的数字：两边的品种范围不完全一样
+ * （历史按全部有份额的品种，看板只算当日有净值、有变动的），
+ * 差个零点几亿会让 K 线末端和页面上的净额对不上。
+ */
+try {
+  const latest = JSON.parse(
+    readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'latest.json'), 'utf8')
+  );
+  const i = history.flowDates.indexOf(latest.date);
+  if (i >= 0 && typeof latest.netAmount === 'number') {
+    history.aggregate[i] = latest.netAmount;
+    for (const lb of latest.baskets || []) {
+      const target = (history.baskets || []).find((x) => x.id === lb.id);
+      if (target && typeof lb.amt === 'number') target.flow[i] = lb.amt;
+    }
+  }
+} catch {
+  /* 没有 latest 就跳过 */
+}
+
 history.updated = new Date().toISOString();
 history.navBasis = 'unit-nav'; // 标记：aggregate / 篮子已改为净值口径
 writeFileSync(HIST, JSON.stringify(history));
