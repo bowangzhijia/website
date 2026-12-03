@@ -106,7 +106,9 @@ for (const b of latest.baskets || []) {
   // 页面读的是 b.amt（当日合计），b.d 是历史遗留字段，一起写避免两边不一致
   b.miss = miss; // 几只净值未出（合计偏小，页面上要标出来）
   // 全都没出就是「未出」，不能显示 0
-  b.amt = miss && miss === (b.members || []).length ? null : Math.round(sum * 100) / 100;
+  // 有缺口且已知部分恰好为 0（只剩下没动的），合计就是「不知道」，不能显示 0
+  const bVal = Math.round(sum * 100) / 100;
+  b.amt = miss && bVal === 0 ? null : bVal;
   b.d = b.amt;
 }
 for (const ind of latest.industries || []) {
@@ -120,7 +122,8 @@ for (const ind of latest.industries || []) {
     }
   }
   ind.miss = miss;
-  ind.flow = miss && miss === (ind.members || []).length ? null : Math.round(sum * 100) / 100;
+  const iVal = Math.round(sum * 100) / 100;
+  ind.flow = miss && iVal === 0 ? null : iVal;
 }
 // 债券板块（科创债、国债等）也要一起换口径，不然页面下面那几张卡片还是收盘价
 for (const bd of latest.bonds || []) {
@@ -134,7 +137,8 @@ for (const bd of latest.bonds || []) {
     }
   }
   bd.miss = miss;
-  bd.flow = miss && miss === (bd.members || []).length ? null : Math.round(sum * 100) / 100;
+  const dVal = Math.round(sum * 100) / 100;
+  bd.flow = miss && dVal === 0 ? null : dVal;
 }
 
 latest.netAmount = Math.round(latest.rows.reduce((s, r) => s + (r.amt || 0), 0) * 100) / 100;
