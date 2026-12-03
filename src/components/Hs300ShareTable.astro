@@ -230,13 +230,15 @@ const hsVer = String(
             }</span></th>`;
           })
           .join('') +
-        '<th class="hs__code hs__sumth"><i class="hs__nl">前 3 合计</i><span class="hs__sc">亿份</span></th>';
+        `<th class="hs__code hs__sumth"><i class="hs__nl">合计 ${data.items.length} 只</i><span class="hs__sc">亿份</span></th>`;
 
       tbody.innerHTML = labels
         .map((l, j) => {
           const cells = data.items.map((_, i) => cellHtml(rows[i][j], shares[i][j])).join('');
-          const trio = rows.slice(0, 3).map((r) => r[j]);
-          const sum = trio.every((v) => v == null) ? null : trio.reduce<number>((s, v) => s + (v || 0), 0);
+          // 全 25 只一起加，和其他地方（篮子合计）口径一致；有未出的跳过，全缺才是「未出」
+          const col = rows.map((r) => r[j]);
+          const known = col.filter((v) => v != null) as number[];
+          const sum = known.length ? known.reduce((s, v) => s + v, 0) : null;
           return `<tr><td class="hs__date">${labelOf(l)}</td>${cells}${cellHtml(sum, null, true)}</tr>`;
         })
         .join('');
@@ -438,7 +440,7 @@ const hsVer = String(
     background: color-mix(in srgb, var(--bg) 94%, var(--border) 6%);
   }
 
-  /* 前 3 合计列钉在右边，横向滚动也看得到 */
+  /* 合计列钉在右边，横向滚动也看得到 */
   .hs th.hs__sumth {
     position: sticky;
     right: 0;
