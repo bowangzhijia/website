@@ -8,9 +8,16 @@
  * 数据同样来自 history.json，前端聚合——月度以上都是按日累加出来的，
  * 不额外存一份，避免和日频数据对不上。
  */
+
+interface Props {
+  /** 构建时的数据版本，用来给 JSON 请求加 cache buster，否则会读到浏览器缓存 */
+  ver?: string;
+}
+
+const { ver = String(Date.now()) } = Astro.props;
 ---
 
-<section class="ft" data-flowtable>
+<section class="ft" data-flowtable data-ver={ver}>
   <div class="ft__head">
     <h3 class="ft__ttl">资金明细</h3>
     <div class="ft__picks" data-picks></div>
@@ -51,6 +58,7 @@
 
 <script>
   const root = document.querySelector('[data-flowtable]') as HTMLElement | null;
+  const ver = root?.dataset.ver || String(Date.now());
 
   if (root) {
     /** 只统计纯 A 股宽基，创新药（已归行业）和美股不算在内 */
@@ -260,7 +268,7 @@
 
     (async () => {
       try {
-        const res = await fetch('/data/etf-share/history.json');
+        const res = await fetch(`/data/etf-share/history.json?v=${encodeURIComponent(ver)}`);
         if (!res.ok) throw new Error('load failed');
         const data = await res.json();
 

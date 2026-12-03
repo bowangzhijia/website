@@ -13,6 +13,8 @@ interface Props {
 }
 
 const { data } = Astro.props;
+// 构建时的数据版本，用来给 JSON 请求加 cache buster
+const ver = String((data as any)?.updated || Date.now());
 const hasKline = Array.isArray(data?.kline) && data.kline.length > 0;
 // 只画纯 A 股宽基：创新药已归行业、美股不是 A 股，都不该混在这张图里
 const BROAD_IDS = ['hs300', 'sz50', 'zz500', 'zz1000', 'a500', 'kc50', 'cyb'];
@@ -21,7 +23,7 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
 
 {
   hasKline && (
-    <section class="fc" data-flowchart>
+    <section class="fc" data-flowchart data-ver={ver}>
       <div class="fc__head">
         <h2 class="fc__h">资金流入流出图</h2>
       </div>
@@ -95,6 +97,8 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
   ]);
 
   const root = document.querySelector('[data-flowchart]') as HTMLElement | null;
+  // 版本号从 data 属性读（客户端脚本拿不到 frontmatter 变量）
+  const ver = root?.dataset.ver || String(Date.now());
 
   if (root) boot();
 
@@ -102,7 +106,8 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
   async function boot() {
     let data: any = null;
     try {
-      const res = await fetch('/data/etf-share/history.json');
+      // 带版本号：数据每天重写，浏览器/CDN 缓存旧文件会导致图上和卡片对不上
+      const res = await fetch(`/data/etf-share/history.json?v=${encodeURIComponent(ver)}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       data = await res.json();
     } catch (e) {

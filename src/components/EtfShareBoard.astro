@@ -153,7 +153,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
         <>
           {history && <FlowChart data={history} />}
           <Hs300ShareTable />
-          {history && <FlowTable />}
+          {history && <FlowTable ver={String((history as any).updated || '')} />}
 
           {baskets.length > 0 && (
             <section class="bk">
