@@ -34,12 +34,22 @@ async function fetchNav(code, date) {
     const m = text.match(/Data_netWorthTrend\s*=\s*(\[[\s\S]*?\]);/);
     if (!m) return 0;
     const arr = JSON.parse(m[1]);
+    /*
+     * 跨境（QDII）ETF 的净值晚一天才出（513050 这类，12-02 当天只有 12-01 的净值）。
+     * 这时用最近一个可得净值顶上：误差通常 0.5% 以内，
+     * 比退回收盘价好得多——QDII 折溢价经常 3~5%。
+     */
+    let fallback = 0;
     for (let i = arr.length - 1; i >= 0; i--) {
       const d = new Date(arr[i].x + 8 * 3600e3).toISOString().slice(0, 10);
       if (d === date) return arr[i].y;
-      if (d < date) break;
+      if (d < date) {
+        if (!fallback) fallback = arr[i].y;
+        const gap = (Date.parse(date) - Date.parse(d)) / 86400000;
+        if (gap > 7) break; // 超过一周就不顶了，太旧
+      }
     }
-    return 0;
+    return fallback;
   } catch {
     return 0;
   }
