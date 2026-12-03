@@ -301,5 +301,14 @@ try {
 
 history.updated = new Date().toISOString();
 history.navBasis = 'unit-nav'; // 标记：aggregate / 篮子已改为净值口径
+
+/*
+ * 两份都要写：页面读的是 public/ 那份（构建时原样拷进 dist），
+ * src/ 那份是给脚本和构建期用的。只写 src 会出现
+ * 「卡片是新数、K线是旧数」——2026-12-03 就是这么错的。
+ */
 writeFileSync(HIST, JSON.stringify(history));
-console.log('✔ history.json 已写回');
+const PUB_HIST = join(ROOT, 'public', 'data', 'etf-share', 'history.json');
+mkdirSync(join(ROOT, 'public', 'data', 'etf-share'), { recursive: true });
+writeFileSync(PUB_HIST, JSON.stringify(history));
+console.log('✔ history.json 已写回（src + public）');
