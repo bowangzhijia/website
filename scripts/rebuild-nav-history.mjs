@@ -168,26 +168,12 @@ console.log(`净值：成功 ${fetched}，失败 ${failed}`);
 
 // ---------- 3. 重算资金流 ----------
 
+/** 只认当天净值；没有就跳过这只（宁可少算，也不拿别的日子的净值凑） */
 const navOn = (code, date) => {
   const m = navByCode.get(code);
   if (!m) return 0;
   const v = m[date];
-  if (typeof v === 'number' && v > 0) return v;
-
-  // 跨境 ETF 净值晚一天：取最近 7 天内最近的那个，别让当天直接缺数
-  const keys = Object.keys(m).sort();
-  let best = 0;
-  let bestDate = '';
-  for (const k of keys) {
-    if (k < date && k > bestDate && m[k] > 0) {
-      const gap = (Date.parse(date) - Date.parse(k)) / 86400000;
-      if (gap <= 7) {
-        best = m[k];
-        bestDate = k;
-      }
-    }
-  }
-  return best;
+  return typeof v === 'number' && v > 0 ? v : 0;
 };
 
 const flowByDate = new Map(); // date -> { total, byCode: Map }

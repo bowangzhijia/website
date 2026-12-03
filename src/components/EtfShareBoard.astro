@@ -172,6 +172,11 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                       <div class={`bk__v ${b.amt == null || b.amt === 0 ? 'dim' : b.amt > 0 ? 'up' : 'down'}`}>
                         {flowText(b.amt)}
                         <span class="bk__u">亿</span>
+                        {b.miss > 0 && (
+                          <span class="bk__miss" title={`${b.miss} 只净值未出，合计偏小`}>
+                            缺 {b.miss}
+                          </span>
+                        )}
                         {/* 强度：净流入 / 规模。沪深300 盘子 5900 亿、中证1000 才 1000 亿，
                             只看金额会误判成"大盘买得多"，摊到规模上才看得出谁更猛 */}
                         {b.s > 0 && b.amt != null && (
@@ -236,6 +241,11 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                       <div class={`bk__v ${ind.flow == null || ind.flow === 0 ? 'dim' : ind.flow > 0 ? 'up' : 'down'}`}>
                         {flowText(ind.flow)}
                         <span class="bk__u">亿</span>
+                        {ind.miss > 0 && (
+                          <span class="bk__miss" title={`${ind.miss} 只净值未出，合计偏小`}>
+                            缺 {ind.miss}
+                          </span>
+                        )}
                         {ind.scale > 0 && ind.flow != null && (
                           <span class="bk__pct">
                             {ind.strength >= 0 ? '+' : ''}{ind.strength.toFixed(2)}%
@@ -294,6 +304,11 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                       <div class={`bk__v ${bd.flow == null || bd.flow === 0 ? 'dim' : bd.flow > 0 ? 'up' : 'down'}`}>
                         {flowText(bd.flow)}
                         <span class="bk__u">亿</span>
+                        {bd.miss > 0 && (
+                          <span class="bk__miss" title={`${bd.miss} 只净值未出，合计偏小`}>
+                            缺 {bd.miss}
+                          </span>
+                        )}
                         {bd.scale > 0 && bd.flow != null && (
                           <span class="bk__pct">
                             {bd.strength >= 0 ? '+' : ''}{bd.strength.toFixed(2)}%

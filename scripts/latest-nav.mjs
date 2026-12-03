@@ -35,21 +35,15 @@ async function fetchNav(code, date) {
     if (!m) return 0;
     const arr = JSON.parse(m[1]);
     /*
-     * 跨境（QDII）ETF 的净值晚一天才出（513050 这类，12-02 当天只有 12-01 的净值）。
-     * 这时用最近一个可得净值顶上：误差通常 0.5% 以内，
-     * 比退回收盘价好得多——QDII 折溢价经常 3~5%。
+     * 只认当天净值。跨境（QDII）ETF 净值 T+1 才出，当天就是没有——
+     * 拿前一天的净值顶上等于编数字，宁可显示「未出」。
      */
-    let fallback = 0;
     for (let i = arr.length - 1; i >= 0; i--) {
       const d = new Date(arr[i].x + 8 * 3600e3).toISOString().slice(0, 10);
       if (d === date) return arr[i].y;
-      if (d < date) {
-        if (!fallback) fallback = arr[i].y;
-        const gap = (Date.parse(date) - Date.parse(d)) / 86400000;
-        if (gap > 7) break; // 超过一周就不顶了，太旧
-      }
+      if (d < date) break;
     }
-    return fallback;
+    return 0;
   } catch {
     return 0;
   }
@@ -78,33 +72,46 @@ let replaced = 0;
 for (const r of latest.rows) {
   if (!r.d) continue;
   const nav = navByCode.get(r.c);
-  if (!nav) continue;
+  const d = r.dr ?? r.d;
+  if (!nav) {
+    // 净值没出：金额就是不知道。宁可空着显示「未出」，也不拿收盘价或前一天净值凑
+    r.amt = null;
+    r.noNav = 1;
+    continue;
+  }
   // 用原始份额变化（dr），不是四舍五入到 2 位的 d：
   // 华泰柏瑞 12-02 原始 -4.788 亿份 × 4.1529 = -19.88，先舍成 -4.79 会变成 -19.89
-  const d = r.dr ?? r.d;
   r.amt = Math.round(d * nav * 100) / 100;
   r.nav = nav; // 存下来，以后重算不用再抓
+  delete r.noNav;
   replaced++;
 }
 console.log(`rows 金额替换 ${replaced} 只`);
 
 // 3. 聚合 baskets / industries / netAmount
-const amtByCode = new Map(latest.rows.map((r) => [r.c, r.amt || 0]));
+const amtByCode = new Map(latest.rows.map((r) => [r.c, r.amt]));
 for (const b of latest.baskets || []) {
   let sum = 0;
+  let miss = 0;
   for (const m of b.members || []) {
     const a = amtByCode.get(m.c);
-    if (a !== undefined) {
+    if (a == null) {
+      m.amt = null;
+      miss++;
+    } else {
       m.amt = a;
       sum += a;
     }
   }
   // 页面读的是 b.amt（当日合计），b.d 是历史遗留字段，一起写避免两边不一致
-  b.amt = Math.round(sum * 100) / 100;
+  b.miss = miss; // 几只净值未出（合计偏小，页面上要标出来）
+  // 全都没出就是「未出」，不能显示 0
+  b.amt = miss && miss === (b.members || []).length ? null : Math.round(sum * 100) / 100;
   b.d = b.amt;
 }
 for (const ind of latest.industries || []) {
   let sum = 0;
+  let miss = 0;
   for (const m of ind.members || []) {
     const a = amtByCode.get(m.c);
     if (a !== undefined) {
@@ -112,11 +119,13 @@ for (const ind of latest.industries || []) {
       sum += a;
     }
   }
-  ind.flow = Math.round(sum * 100) / 100;
+  ind.miss = miss;
+  ind.flow = miss && miss === (ind.members || []).length ? null : Math.round(sum * 100) / 100;
 }
 // 债券板块（科创债、国债等）也要一起换口径，不然页面下面那几张卡片还是收盘价
 for (const bd of latest.bonds || []) {
   let sum = 0;
+  let miss = 0;
   for (const m of bd.members || []) {
     const a = amtByCode.get(m.c);
     if (a !== undefined) {
@@ -124,10 +133,12 @@ for (const bd of latest.bonds || []) {
       sum += a;
     }
   }
-  bd.flow = Math.round(sum * 100) / 100;
+  bd.miss = miss;
+  bd.flow = miss && miss === (bd.members || []).length ? null : Math.round(sum * 100) / 100;
 }
 
 latest.netAmount = Math.round(latest.rows.reduce((s, r) => s + (r.amt || 0), 0) * 100) / 100;
+latest.noNavCount = latest.rows.filter((r) => r.noNav).length;
 latest.hasPrice = true;
 latest.generatedAt = new Date().toISOString();
 
