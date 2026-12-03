@@ -1513,6 +1513,52 @@ const INDICES = [
  * 一次要 30 多年（8000 多根）东财会直接掐连接（UND_ERR_SOCKET），
  * 所以按十年一段拉，再拼起来。
  */
+/**
+ * K 线增量更新。
+ *
+ * 原来每次 buildHistory 都把 1991 年以来的四段全量重拉——一天 4 轮就是 16 次，
+ * 东财一掐就重试到超时，2026-12-03 那次直接撑爆 20 分钟上限被 cancel。
+ * 实际上一天只多一根柱子，拿最近几十根合并进已有序列就够了。
+ *
+ * 兜底：旧数据不完整、或者补回来的比原来短，就退回全量抓一次。
+ */
+async function fetchKlineSmart(old) {
+  const haveOld =
+    Array.isArray(old?.dates) && Array.isArray(old?.kline) && old.dates.length >= 7000;
+
+  if (!haveOld) return fetchIndexKline('1.000001', 'all');
+
+  const lastDate = old.dates[old.dates.length - 1];
+  const gap = (Date.parse(beijingToday()) - Date.parse(lastDate)) / 86400000;
+  const days = Math.max(10, Math.min(60, Math.ceil(gap) + 15));
+
+  const tail = await fetchIndexKline('1.000001', days);
+  if (!tail.length) {
+    console.warn('   K 线增量没抓到，沿用上次的完整数据');
+    return [];
+  }
+
+  const merged = old.dates.map((d, i) => ({
+    d,
+    o: old.kline[i][0],
+    c: old.kline[i][1],
+    h: old.kline[i][2],
+    l: old.kline[i][3],
+  }));
+  const idx = new Map(merged.map((x, i) => [x.d, i]));
+  for (const b of tail) {
+    const at = idx.get(b.d);
+    if (at != null) merged[at] = b;
+    else {
+      idx.set(b.d, merged.length);
+      merged.push(b);
+    }
+  }
+  merged.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+
+  return merged;
+}
+
 async function fetchIndexKline(secid, days = 90) {
   const today = beijingToday().replace(/-/g, '');
   const parse = (body) =>
@@ -1583,6 +1629,7 @@ async function fetchIndexKline(secid, days = 90) {
    * 图上那根 K 线看起来跟昨天一模一样，信息条里的涨跌幅也是假的。
    * 15:30 之前一律剔掉当天，晚上再跑才有收盘价。
    */
+
   const nowB = new Date(Date.now() + 8 * 3600e3);
   const hh = nowB.getUTCHours();
   const mm = nowB.getUTCMinutes();
@@ -2118,7 +2165,7 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
 
   // K 线只用上证指数，拉成立以来全部（1990 至今 8000 多根）
   // 东财偶尔掐连接，抓不到就沿用上次存的，别让整次任务失败
-  const sh = skipKline ? [] : await fetchIndexKline('1.000001', 'all');
+  const sh = skipKline ? [] : await fetchKlineSmart(old);
   let klineDates;
   let klineArr;
 

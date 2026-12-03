@@ -30,6 +30,8 @@ const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** 今天（北京），用来标记缓存当天已尝试过 */
+const todayStr = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 const jitter = (a, b) => a + Math.random() * (b - a);
 
 mkdirSync(CACHE, { recursive: true });
@@ -104,8 +106,10 @@ async function fetchNavHistory(code) {
        * 昨天的缓存里没有今天的净值，直接复用会永远补不上。
        * 只要缺最近 3 个交易日里的任意一天，就重抓。
        */
+      // 今天已经试过一次就别再试（QDII 净值没出时怎么抓都还是没有，别空转）
+      const triedToday = cached?.__fetchedAt === todayStr;
       const missingRecent = recentDates.some((d) => !cached[d]);
-      if (cached && typeof cached === 'object' && !missingRecent) return cached;
+      if (cached && typeof cached === 'object' && (triedToday || !missingRecent)) return cached;
     } catch {
       /* 坏缓存删掉重抓 */
     }
@@ -134,6 +138,7 @@ async function fetchNavHistory(code) {
     const d = new Date(pt.x + 8 * 3600e3).toISOString().slice(0, 10);
     map[d] = pt.y;
   }
+  map.__fetchedAt = todayStr;
   writeFileSync(p, JSON.stringify(map));
   return map;
 }
