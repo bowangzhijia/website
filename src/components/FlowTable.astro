@@ -205,7 +205,7 @@
             const v = r[c];
             const cls = c === r.length - 1 ? 'ft__sum' : '';
             html += `<td class="r ${cls} ${v > 0 ? 'up' : v < 0 ? 'down' : 'dim'}">${
-              v === 0 ? '—' : signed(v)
+              v == null ? '未出' : v === 0 ? '不变' : signed(v)
             }</td>`;
           }
           return html + '</tr>';

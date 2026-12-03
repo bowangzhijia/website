@@ -29,7 +29,7 @@ interface Props {
 const { rows, hasPrice, showStreak = false } = Astro.props;
 
 const sign = (v: number | null, digits = 2, suffix = '') =>
-  v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(digits) + suffix;
+  v == null ? '未出' : v === 0 ? '不变' : (v > 0 ? '+' : '') + v.toFixed(digits) + suffix;
 const tone = (v: number | null) => (v == null || v === 0 ? '' : v > 0 ? 'up' : 'down');
 ---
 
@@ -54,7 +54,7 @@ const tone = (v: number | null) => (v == null || v === 0 ? '' : v > 0 ? 'up' : '
               {r.ni ? <span class="tag tag--new">新纳入</span> : null}
             </td>
             <td class={`r amt ${tone(r.amt)}`}>{sign(r.amt)}</td>
-            <td class="r dim">{r.sc != null ? r.sc.toFixed(1) : '—'}</td>
+            <td class="r dim">{r.sc != null ? r.sc.toFixed(1) : '未出'}</td>
           </tr>
         ))
       }
