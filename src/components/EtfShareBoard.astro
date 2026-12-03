@@ -8,12 +8,21 @@ const flowText = (v: number | null | undefined, digits = 2): string =>
   v == null ? '未出' : v === 0 ? '不变' : (v > 0 ? '+' : '') + v.toFixed(digits);
 
 /**
- * 成员排序：把「大头」放前面。
- * 净流入日看谁买得多，净流出日看谁卖得多——本质都是按绝对值从大到小。
- * 份额不变（0）和没数据（null）一律压到最后，看的时候不用管。
+ * 成员排序：按「今天这个篮子往哪边走」来排。
+ *
+ *   顺向的排前面，反向的排后面，最后是没动和没数据。
+ *   净流出日 → 先列赎得最多的（-19.84 在 -2.22 前面），逆势申购的放后面；
+ *   净流入日 → 反过来。
+ *
+ * total 是这个篮子的当日合计，传 null 时按流入处理。
  */
-const sortMembers = (members: any[] = []) => {
-  const rank = (m: any) => (m?.amt == null ? 2 : m.amt === 0 ? 1 : 0);
+const sortMembers = (members: any[] = [], total: number | null = null) => {
+  const dir = (total ?? 0) >= 0 ? 1 : -1;
+  const rank = (m: any) => {
+    if (m?.amt == null) return 3; // 没数据
+    if (m.amt === 0) return 2; // 份额没动
+    return (dir > 0 ? m.amt > 0 : m.amt < 0) ? 0 : 1; // 0 顺向 / 1 反向
+  };
   return [...members].sort((a, b) => {
     const ra = rank(a);
     const rb = rank(b);
@@ -192,7 +201,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                           </tr>
                         </thead>
                         <tbody>
-                          {sortMembers(b.members).map((m: any, i: number) => (
+                          {sortMembers(b.members, b.amt).map((m: any, i: number) => (
                             <tr class={i >= 20 ? 'bk__tr--extra' : ''}>
                               <td class="code">{m.c}</td>
                               <td class="nm">{m.n}</td>
@@ -250,7 +259,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                           </tr>
                         </thead>
                         <tbody>
-                          {sortMembers(ind.members).map((m: any, i: number) => (
+                          {sortMembers(ind.members, ind.flow).map((m: any, i: number) => (
                             <tr class={i >= 20 ? 'bk__tr--extra' : ''}>
                               <td class="code">{m.c}</td>
                               <td class="nm">{m.n}</td>
