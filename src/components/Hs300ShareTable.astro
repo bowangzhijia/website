@@ -15,18 +15,18 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// 构建时的数据版本，给 JSON 请求做 cache buster（客户端脚本拿不到 frontmatter 变量）
-const hsVer = String(
-  (() => {
-    try {
-      return JSON.parse(
-        readFileSync(join(process.cwd(), 'src', 'data', 'etf-share', 'shares-hs300.json'), 'utf8')
-      ).updated;
-    } catch {
-      return Date.now();
-    }
-  })()
-);
+// 构建时读一次数据：版本号做 cache buster，只数写在说明里
+const hsData = (() => {
+  try {
+    return JSON.parse(
+      readFileSync(join(process.cwd(), 'src', 'data', 'etf-share', 'shares-hs300.json'), 'utf8')
+    );
+  } catch {
+    return { updated: Date.now(), items: [] };
+  }
+})();
+const hsVer = String(hsData.updated || Date.now());
+const hsCount = (hsData.items || []).length;
 ---
 
 <section class="hs" data-hs300 data-ver={hsVer}>
@@ -65,7 +65,7 @@ const hsVer = String(
     口径：份额来自交易所官网每日披露，单位为亿份；正数为净申购、负数为净赎回。
     周/月/季/年 = 期内每日份额变化合计（单只 ETF 的份额可跨时间累加），份额取期末那天。
     鼠标停在格子上能看到「申赎 / 期初份额」的变化率。
-    最右列是全部 {data.items.length} 只的净申赎合计（亿份）：份额本身可以跨 ETF 相加，
+    最右列是全部 {hsCount} 只的净申赎合计（亿份）：份额本身可以跨 ETF 相加，
     但换算成金额得各自乘净值，所以这里只合并份额，不代表市场净流入金额。
   </p>
 </section>
