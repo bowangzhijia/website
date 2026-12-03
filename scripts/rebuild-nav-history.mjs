@@ -82,6 +82,9 @@ console.log(`份额：${dates.length} 天，${allCodes.size} 只（${dates[0]} ~
 
 // ---------- 2. 净值历史（带磁盘缓存） ----------
 
+/** 最近 3 个交易日，用来判断缓存是否过期 */
+const recentDates = dates.slice(-3);
+
 const codeList = [...allCodes].sort();
 let fetched = 0;
 let failed = 0;
@@ -96,7 +99,13 @@ async function fetchNavHistory(code) {
   if (existsSync(p)) {
     try {
       const cached = JSON.parse(readFileSync(p, 'utf8'));
-      if (cached && typeof cached === 'object') return cached;
+      /*
+       * 缓存要「足够新」才复用：跨境 ETF 的净值 T+1 才出，
+       * 昨天的缓存里没有今天的净值，直接复用会永远补不上。
+       * 只要缺最近 3 个交易日里的任意一天，就重抓。
+       */
+      const missingRecent = recentDates.some((d) => !cached[d]);
+      if (cached && typeof cached === 'object' && !missingRecent) return cached;
     } catch {
       /* 坏缓存删掉重抓 */
     }
