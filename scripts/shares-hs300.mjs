@@ -153,5 +153,8 @@ console.log(`✔ ${items.length} 只沪深300 ETF × ${out.dates.length} 天已�
 console.log('\n前 5 大（最近一天份额变化）:');
 items.slice(0, 5).forEach((x) => {
   const v = x.series[x.series.length - 1];
-  console.log(`  ${x.n.padEnd(22)} ${x.scale.toFixed(0)}亿  ${v > 0 ? '+' : ''}${v}亿份`);
+  // 深市当天没数据时 scale 是 null，打印时会炸（数据已经写盘了，但脚本非零退出）
+  const sc = x.scale == null ? '—' : `${x.scale.toFixed(0)}亿`;
+  const dv = v == null ? '未出' : `${v > 0 ? '+' : ''}${v}亿份`;
+  console.log(`  ${x.n.padEnd(22)} ${sc}  ${dv}`);
 });
