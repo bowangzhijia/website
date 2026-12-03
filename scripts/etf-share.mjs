@@ -1533,12 +1533,27 @@ async function fetchIndexKline(secid, days = 90) {
 
   const out = [];
   let failed = 0;
-  for (const [beg, end] of segs) {
+  /*
+   * 时间预算：K 线只是背景图，抓不到就沿用上次的，不值得把整轮拖死。
+   * 2026-12-03 22:20 那次就是因为这四段各自重试到 25 秒，
+   * 整轮超过 20 分钟上限被 GitHub 直接 cancel 掉。
+   */
+  const startedAt = Date.now();
+  const BUDGET_MS = 240000;
+
+  for (let si = 0; si < segs.length; si++) {
+    const [beg, end] = segs[si];
+    if (Date.now() - startedAt > BUDGET_MS) {
+      failed += segs.length - si;
+      console.warn(`   ⚠ K 线抓取超过 ${BUDGET_MS / 1000} 秒预算，放弃剩余分段（沿用旧数据）`);
+      break;
+    }
     const url =
       'https://push2his.eastmoney.com/api/qt/stock/kline/get' +
       `?secid=${secid}&klt=101&fqt=1&beg=${beg}&end=${end}` +
       '&fields1=f1,f2,f3,f4,f5&fields2=f51,f52,f53,f54,f55,f56,f57';
-    const j = await fetchJson(url, H_EM, `K线 ${secid} ${beg}`, 4);
+    // 重试次数从 4 降到 2：这接口掐起来是整段不通，多试只是拖时间
+    const j = await fetchJson(url, H_EM, `K线 ${secid} ${beg}`, 2);
 
     /*
      * 某一段被抓挂时不能静默跳过。
