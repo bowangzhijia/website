@@ -209,12 +209,30 @@ const hsVer = String(
     /** 当前视图（周期切换后重新算），导出用它 */
     let lastView: { labels: string[]; rows: (number | null)[][]; shares: (number | null)[][] } | null =
       null;
+    /** 全量视图（不受屏上窗口限制），导出用这份 */
+    let fullView: typeof lastView = null;
 
     const render = () => {
       let { labels, rows, shares } = aggregate();
       // 框内可以上下滚，行数就不必压到一屏：日给 3 个月、周给半年，月以上全给
-      const LIMIT: Record<Period, number> = { day: 60, week: 26, month: 99, quarter: 99, year: 99 };
-      const take = LIMIT[period];
+      /*
+       * 表格是 25 列 × N 行、每格两个数字，全量渲染（3500 多个交易日）
+       * 会产生二十多万个节点，直接卡死。所以屏上按周期给窗口：
+       * 日 250 个交易日 ≈ 一年，周 104 周 ≈ 两年，月以上全部给。
+       * 想拿更长数据用「下载 Excel」，那边导的是全量。
+       */
+      const LIMIT: Record<Period, number> = {
+        day: 250,
+        week: 104,
+        month: 120,
+        quarter: 60,
+        year: 30,
+      };
+      const take = Math.min(LIMIT[period], labels.length);
+
+      // 全量留给导出，屏上只渲染一部分
+      fullView = { labels, rows, shares };
+
       labels = labels.slice(0, take);
       rows = rows.map((r) => r.slice(0, take));
       shares = shares.map((r) => r.slice(0, take));
@@ -267,8 +285,8 @@ const hsVer = String(
     /* 导出：一行一个周期，每只 ETF 两列（份额 / 净申赎），Excel 直接打开 */
     const dlBtn = root?.querySelector('[data-dl]') as HTMLButtonElement | null;
     dlBtn?.addEventListener('click', () => {
-      if (!lastView) return;
-      const { labels, rows, shares } = lastView;
+      if (!fullView) return;
+      const { labels, rows, shares } = fullView;
       const head = ['日期'];
       for (const it of data.items) {
         head.push(`"${it.n}(${it.c}) 份额"`, `"${it.n}(${it.c}) 净申赎"`);
