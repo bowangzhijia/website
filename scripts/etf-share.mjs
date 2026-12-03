@@ -782,6 +782,8 @@ function computeChanges(date) {
       ...it,
       prevShare: p.share,
       delta,
+      // 原始变化（亿份，不四舍五入）：金额要按它算，先舍入再乘净值会差 0.01 亿
+      dr: Math.round((delta / 1e8) * 1e6) / 1e6,
       deltaPct: (delta / p.share) * 100,
       // 有价格才能折成金额，没有就记 null
       amount: it.close ? delta * it.close : null,

@@ -64,7 +64,11 @@ for (const r of latest.rows) {
   if (!r.d) continue;
   const nav = navByCode.get(r.c);
   if (!nav) continue;
-  r.amt = Math.round(r.d * nav * 100) / 100;
+  // 用原始份额变化（dr），不是四舍五入到 2 位的 d：
+  // 华泰柏瑞 12-02 原始 -4.788 亿份 × 4.1529 = -19.88，先舍成 -4.79 会变成 -19.89
+  const d = r.dr ?? r.d;
+  r.amt = Math.round(d * nav * 100) / 100;
+  r.nav = nav; // 存下来，以后重算不用再抓
   replaced++;
 }
 console.log(`rows 金额替换 ${replaced} 只`);
