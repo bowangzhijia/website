@@ -39,6 +39,7 @@ const hsVer = String(
       <button class="hs__p" type="button" data-p="quarter" aria-pressed="false">季</button>
       <button class="hs__p" type="button" data-p="year" aria-pressed="false">年</button>
     </div>
+    <button class="hs__dl" type="button" data-dl>下载 Excel</button>
   </div>
   <p class="hs__sub">
     每格上排是期末份额（亿份），下排是期内净申赎（亿份）：<span class="hs-up">红=申购</span> /
@@ -205,6 +206,10 @@ const hsVer = String(
       return `<td class="hs__cell${sum ? ' hs__sum' : ''}"${tip ? ` title="${tip}"` : ''}>${top}${bottom}</td>`;
     };
 
+    /** 当前视图（周期切换后重新算），导出用它 */
+    let lastView: { labels: string[]; rows: (number | null)[][]; shares: (number | null)[][] } | null =
+      null;
+
     const render = () => {
       let { labels, rows, shares } = aggregate();
       // 框内可以上下滚，行数就不必压到一屏：日给 3 个月、周给半年，月以上全给
@@ -232,6 +237,8 @@ const hsVer = String(
           .join('') +
         `<th class="hs__code hs__sumth"><i class="hs__nl">合计 ${data.items.length} 只</i><span class="hs__sc">亿份</span></th>`;
 
+      lastView = { labels, rows, shares };
+
       tbody.innerHTML = labels
         .map((l, j) => {
           const cells = data.items.map((_, i) => cellHtml(rows[i][j], shares[i][j])).join('');
@@ -255,6 +262,49 @@ const hsVer = String(
         render();
       });
     });
+
+
+    /* 导出：一行一个周期，每只 ETF 两列（份额 / 净申赎），Excel 直接打开 */
+    const dlBtn = root?.querySelector('[data-dl]') as HTMLButtonElement | null;
+    dlBtn?.addEventListener('click', () => {
+      if (!lastView) return;
+      const { labels, rows, shares } = lastView;
+      const head = ['日期'];
+      for (const it of data.items) {
+        head.push(`"${it.n}(${it.c}) 份额"`, `"${it.n}(${it.c}) 净申赎"`);
+      }
+      head.push(`"合计 ${data.items.length} 只 净申赎"`);
+      const lines = [head.join(',')];
+      labels.forEach((l, j) => {
+        const row = [l];
+        data.items.forEach((_, i) => {
+          row.push(shares[i][j] == null ? '' : shares[i][j].toFixed(1));
+          row.push(rows[i][j] == null ? '' : rows[i][j].toFixed(1));
+        });
+        // 末列合计：和表格里那列一致，全只相加、缺的跳过
+        const known = rows.map((r) => r[j]).filter((v) => v != null) as number[];
+        row.push(known.length ? known.reduce((s2, v) => s2 + v, 0).toFixed(1) : '');
+        lines.push(row.join(','));
+      });
+      const tag: Record<string, string> = {
+        day: '每日',
+        week: '每周',
+        month: '每月',
+        quarter: '每季',
+        year: '每年',
+      };
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], {
+        type: 'text/csv;charset=utf-8;',
+      });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `沪深300份额追踪_${tag[period] || period}_${labels[0] || ''}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+
 
     render();
   }
@@ -293,6 +343,23 @@ const hsVer = String(
     border-radius: 8px;
     background: var(--bg);
     border: 1px solid var(--border);
+  }
+
+  .hs .hs__dl {
+    font: inherit;
+    font-size: 12px;
+    padding: 3px 10px;
+    border: 1px solid var(--accent-border);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+    color: var(--accent);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .hs .hs__dl:hover {
+    background: var(--accent);
+    color: #fff;
   }
 
   .hs .hs__p {
