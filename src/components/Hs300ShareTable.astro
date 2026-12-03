@@ -11,9 +11,25 @@
  * 数据在 public/data/etf-share/shares-hs300.json（由 scripts/shares-hs300.mjs 生成），
  * 3525 天 × 25 只有近 1MB，前端按需拉，不内联进 HTML。
  */
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// 构建时的数据版本，给 JSON 请求做 cache buster（客户端脚本拿不到 frontmatter 变量）
+const hsVer = String(
+  (() => {
+    try {
+      return JSON.parse(
+        readFileSync(join(process.cwd(), 'src', 'data', 'etf-share', 'shares-hs300.json'), 'utf8')
+      ).updated;
+    } catch {
+      return Date.now();
+    }
+  })()
+);
 ---
 
-<section class="hs" data-hs300>
+<section class="hs" data-hs300 data-ver={hsVer}>
   <div class="hs__head">
     <h3 class="hs__ttl">沪深300 ETF 份额追踪</h3>
     <div class="hs__periods">
@@ -70,6 +86,7 @@
 
   async function bootHs300() {
     const root = document.querySelector<HTMLElement>('[data-hs300]');
+    const ver = root?.dataset.ver || String(Date.now());
     if (!root) return;
 
     const tbody = root.querySelector<HTMLElement>('[data-tbody]');
@@ -79,7 +96,8 @@
     // 3525 天 × 25 只，接近 1MB，塞进 data-payload 会把页面撑到 1MB 以上，改成按需拉
     let data: Payload;
     try {
-      const res = await fetch('/data/etf-share/shares-hs300.json');
+      // 带版本号：这份 JSON 每天重写，不加会被浏览器缓存住，和新数据对不上
+      const res = await fetch(`/data/etf-share/shares-hs300.json?v=${encodeURIComponent(ver)}`);
       if (!res.ok) throw new Error('load failed');
       data = await res.json();
     } catch {

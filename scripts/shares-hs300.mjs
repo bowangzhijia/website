@@ -146,7 +146,7 @@ items.sort((a, b) => {
   return (b.scale || 0) - (a.scale || 0);
 });
 
-const out = { dates: dates.slice(1), items };
+const out = { updated: new Date().toISOString(), dates: dates.slice(1), items };
 writeFileSync(OUT, JSON.stringify(out));
 writeFileSync(PUB, JSON.stringify(out));
 console.log(`✔ ${items.length} 只沪深300 ETF × ${out.dates.length} 天已生成`);
