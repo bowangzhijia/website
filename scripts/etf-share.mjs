@@ -796,6 +796,18 @@ function markRefreshed(today) {
 }
 
 /** 宽基篮子配置（人工维护，交易所接口不给跟踪标的） */
+/**
+ * 上一次写盘的看板（latest.json），用来找回今天缺数据的成分。
+ * 注意 baskets.json 里只有定义（id/name/codes），成员在每个交易日的 latest 里。
+ */
+function prevBoard() {
+  try {
+    return JSON.parse(readFileSync(join(DATA_DIR, 'latest.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
 function loadBaskets() {
   const p = join(DATA_DIR, 'baskets.json');
   if (!existsSync(p)) return [];
@@ -929,14 +941,31 @@ function computeBaskets(date, rows) {
   const byCode = new Map((snap?.items || []).map((x) => [x.code, x]));
   const changeByCode = new Map(rows.map((r) => [r.code, r]));
 
-  return loadBaskets().map((b) => {
+  const baskets = loadBaskets();
+  /*
+   * 昨天各篮子的成员快照：今天没有数据的成分（比如深市还没发布）不删掉，
+   * 保留在原位、amt 置空，页面显示「未出」。
+   * 直接跳过的话，深市那几只就整列消失，看着像篮子成分变了。
+   */
+  const prevMembers = new Map(
+    (prevBoard()?.baskets || []).map((b) => [
+      b.id,
+      new Map((b.members || []).map((m) => [m.c, m])),
+    ])
+  );
+
+  return baskets.map((b) => {
     let delta = 0;
     let amount = 0;
     let scale = 0;
     const members = [];
     for (const code of b.codes) {
       const it = byCode.get(code);
-      if (!it) continue; // 已退市或还没上市，跳过
+      if (!it) {
+        const old = prevMembers.get(b.id)?.get(code);
+        if (old) members.push({ ...old, d: null, amt: null });
+        continue; // 已退市或还没上市，跳过
+      }
       const ch = changeByCode.get(code);
       const mScale = (it.share * (it.close || 0)) / 1e8;
       scale += mScale * 1e8;
@@ -953,7 +982,8 @@ function computeBaskets(date, rows) {
         amt: ch && ch.amount != null ? ch.amount / 1e8 : 0, // 净流入(亿元)
       });
     }
-    members.sort((x, y) => y.amt - x.amt || y.s - x.s);
+    // 大额在前，没数据（null）压到最后
+    members.sort((x, y) => (y.amt == null ? -1 : Math.abs(y.amt)) - (x.amt == null ? -1 : Math.abs(x.amt)));
     return {
       id: b.id,
       name: b.name,

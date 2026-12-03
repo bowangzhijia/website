@@ -6,6 +6,21 @@
  */
 const flowText = (v: number | null | undefined, digits = 2): string =>
   v == null ? '未出' : v === 0 ? '不变' : (v > 0 ? '+' : '') + v.toFixed(digits);
+
+/**
+ * 成员排序：把「大头」放前面。
+ * 净流入日看谁买得多，净流出日看谁卖得多——本质都是按绝对值从大到小。
+ * 份额不变（0）和没数据（null）一律压到最后，看的时候不用管。
+ */
+const sortMembers = (members: any[] = []) => {
+  const rank = (m: any) => (m?.amt == null ? 2 : m.amt === 0 ? 1 : 0);
+  return [...members].sort((a, b) => {
+    const ra = rank(a);
+    const rb = rank(b);
+    if (ra !== rb) return ra - rb;
+    return Math.abs(b?.amt || 0) - Math.abs(a?.amt || 0);
+  });
+};
 import ShareTable from './ShareTable.astro';
 import FlowChart from './FlowChart.astro';
 import FlowTable from './FlowTable.astro';
@@ -145,12 +160,12 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                         {b.name}
                         <span class="bk__n">{b.n} 只</span>
                       </div>
-                      <div class={`bk__v ${b.amt >= 0 ? 'up' : 'down'}`}>
-                        {n2(b.amt)}
+                      <div class={`bk__v ${b.amt == null || b.amt === 0 ? 'dim' : b.amt > 0 ? 'up' : 'down'}`}>
+                        {flowText(b.amt)}
                         <span class="bk__u">亿</span>
                         {/* 强度：净流入 / 规模。沪深300 盘子 5900 亿、中证1000 才 1000 亿，
                             只看金额会误判成"大盘买得多"，摊到规模上才看得出谁更猛 */}
-                        {b.s > 0 && (
+                        {b.s > 0 && b.amt != null && (
                           <span class="bk__pct">
                             {((b.amt / b.s) * 100).toFixed(2) >= 0 ? '+' : ''}{((b.amt / b.s) * 100).toFixed(2)}%
                           </span>
@@ -177,7 +192,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                           </tr>
                         </thead>
                         <tbody>
-                          {(b.members || []).map((m: any, i: number) => (
+                          {sortMembers(b.members).map((m: any, i: number) => (
                             <tr class={i >= 20 ? 'bk__tr--extra' : ''}>
                               <td class="code">{m.c}</td>
                               <td class="nm">{m.n}</td>
@@ -209,10 +224,10 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                         {ind.name}
                         <span class="bk__n">{ind.n} 只</span>
                       </div>
-                      <div class={`bk__v ${ind.flow >= 0 ? 'up' : 'down'}`}>
-                        {n2(ind.flow)}
+                      <div class={`bk__v ${ind.flow == null || ind.flow === 0 ? 'dim' : ind.flow > 0 ? 'up' : 'down'}`}>
+                        {flowText(ind.flow)}
                         <span class="bk__u">亿</span>
-                        {ind.scale > 0 && (
+                        {ind.scale > 0 && ind.flow != null && (
                           <span class="bk__pct">
                             {ind.strength >= 0 ? '+' : ''}{ind.strength.toFixed(2)}%
                           </span>
@@ -235,7 +250,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                           </tr>
                         </thead>
                         <tbody>
-                          {(ind.members || []).map((m: any, i: number) => (
+                          {sortMembers(ind.members).map((m: any, i: number) => (
                             <tr class={i >= 20 ? 'bk__tr--extra' : ''}>
                               <td class="code">{m.c}</td>
                               <td class="nm">{m.n}</td>
@@ -267,10 +282,10 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                         {bd.name}
                         <span class="bk__n">{bd.n} 只</span>
                       </div>
-                      <div class={`bk__v ${bd.flow >= 0 ? 'up' : 'down'}`}>
-                        {n2(bd.flow)}
+                      <div class={`bk__v ${bd.flow == null || bd.flow === 0 ? 'dim' : bd.flow > 0 ? 'up' : 'down'}`}>
+                        {flowText(bd.flow)}
                         <span class="bk__u">亿</span>
-                        {bd.scale > 0 && (
+                        {bd.scale > 0 && bd.flow != null && (
                           <span class="bk__pct">
                             {bd.strength >= 0 ? '+' : ''}{bd.strength.toFixed(2)}%
                           </span>
