@@ -65,7 +65,8 @@ const hsVer = String(
     口径：份额来自交易所官网每日披露，单位为亿份；正数为净申购、负数为净赎回。
     周/月/季/年 = 期内每日份额变化合计（单只 ETF 的份额可跨时间累加），份额取期末那天。
     鼠标停在格子上能看到「申赎 / 期初份额」的变化率。
-    前 3 大合计只合金额方向的变化，份额本身不能跨 ETF 相加（每份净值不同）。
+    最右列是全部 {data.items.length} 只的净申赎合计（亿份）：份额本身可以跨 ETF 相加，
+    但换算成金额得各自乘净值，所以这里只合并份额，不代表市场净流入金额。
   </p>
 </section>
 
@@ -129,11 +130,10 @@ const hsVer = String(
       return d;
     };
 
+    /** 标签一律带完整年份：只写「12-02」跨年时根本分不清是哪一年 */
     const labelOf = (k: string): string => {
-      if (period === 'week' || period === 'day') return k.slice(5);
-      if (period === 'month') return k.slice(2).replace('-', '/');
-      if (period === 'quarter') return k.replace(' Q', 'Q');
-      return k;
+      if (period === 'week') return `${k} 周`;
+      return k; // 日 2026-12-02 / 月 2026-12 / 季 2026 Q4 / 年 2026
     };
 
     /** 返回 { labels, rows, shares }：rows = 期内净申赎合计，shares = 期内最后一个交易日的份额 */
@@ -221,14 +221,8 @@ const hsVer = String(
        * 日 250 个交易日 ≈ 一年，周 104 周 ≈ 两年，月以上全部给。
        * 想拿更长数据用「下载 Excel」，那边导的是全量。
        */
-      const LIMIT: Record<Period, number> = {
-        day: 250,
-        week: 104,
-        month: 120,
-        quarter: 60,
-        year: 30,
-      };
-      const take = Math.min(LIMIT[period], labels.length);
+      // 先全量渲染（3500 多行）。卡就再收窗口，别先替用户做决定。
+      const take = labels.length;
 
       // 全量留给导出，屏上只渲染一部分
       fullView = { labels, rows, shares };
@@ -445,8 +439,8 @@ const hsVer = String(
 
   .hs .hs__date {
     text-align: left !important;
-    width: 62px;
-    max-width: 62px;
+    width: 92px;
+    max-width: 92px;
     position: sticky;
     left: 0;
     background: var(--bg);
