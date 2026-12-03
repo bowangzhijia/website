@@ -80,7 +80,9 @@ for (const b of latest.baskets || []) {
       sum += a;
     }
   }
-  b.d = Math.round(sum * 100) / 100;
+  // 页面读的是 b.amt（当日合计），b.d 是历史遗留字段，一起写避免两边不一致
+  b.amt = Math.round(sum * 100) / 100;
+  b.d = b.amt;
 }
 for (const ind of latest.industries || []) {
   let sum = 0;

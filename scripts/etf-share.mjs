@@ -183,6 +183,8 @@ async function fetchSseLatest(fromDate) {
 let szseProxyDead = false;
 /** 深市当天份额还没发布（主源返回的是上一个交易日的值）——记下来，别再翻 1945 那 78 页 */
 let szsePending = false;
+/** 这一轮有没有真的写盘（决定要不要跑净值重算，空跑时别白抓几百只净值） */
+let wroteBoard = false;
 
 async function fetchSzse(url, headers, label, tries = 3) {
   const proxy = process.env.SZSE_PROXY;
@@ -1448,6 +1450,7 @@ function computeBonds(rows, minScale, excludeCodes) {
 }
 
 function refreshBoard(date) {
+  wroteBoard = true;
   const dates = listSnapshots();
   const changes = computeChanges(date);
   if (!changes.prev) {
@@ -2416,6 +2419,26 @@ async function main() {
  * 结果就是沪市明明已经更新了、表还停在上一交易日。放在这里联动一次，
  * 每天抓完自动跟上。
  */
+/**
+ * 金额统一到净值口径。
+ *
+ * 申赎是按当日净值成交的，用收盘价折算会有 0.1-0.5% 的折溢价误差
+ * （2026-12-02 华泰柏瑞：收盘价 4.144 → -19.84 亿，净值 4.1529 → -19.89 亿）。
+ * 只对份额有变动的品种抓净值，通常几百只，一两分钟。
+ * 抓失败不影响主流程——金额会保留收盘价口径。
+ */
+function runNavRecalc() {
+  try {
+    execFileSync(process.execPath, [join(ROOT, 'scripts', 'latest-nav.mjs')], {
+      cwd: ROOT,
+      stdio: 'ignore',
+    });
+    console.log('   ✔ 金额已按净值口径重算');
+  } catch (err) {
+    console.warn(`   ⚠ 净值重算失败，金额仍是收盘价口径：${err.message}`);
+  }
+}
+
 function refreshHs300Track() {
   try {
     execFileSync(process.execPath, [join(ROOT, 'scripts', 'shares-hs300.mjs')], {
@@ -2429,7 +2452,10 @@ function refreshHs300Track() {
 }
 
 main()
-  .then(() => refreshHs300Track())
+  .then(() => {
+    if (wroteBoard) runNavRecalc();
+    refreshHs300Track();
+  })
   .catch((err) => {
     console.error('✖  出错：', err);
     process.exitCode = 1;
