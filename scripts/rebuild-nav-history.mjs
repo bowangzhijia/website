@@ -205,6 +205,12 @@ const history = JSON.parse(readFileSync(HIST, 'utf8'));
 const flowDates = history.flowDates || [];
 const idx = new Map(flowDates.map((d, i) => [d, i]));
 
+/*
+ * aggregate 的含义是「图上那几个宽基篮子的合计」，不是全市场。
+ * 图里写的就是「六大宽基合计」，所以这里必须按篮子加，不能拿全市场总数顶上去。
+ */
+const BROAD_IDS = ['hs300', 'sz50', 'zz500', 'zz1000', 'a500', 'kc50', 'cyb'];
+
 let updated = 0;
 let missing = 0;
 for (const d of flowDates) {
@@ -213,10 +219,8 @@ for (const d of flowDates) {
     missing++;
     continue;
   }
-  history.aggregate[idx.get(d)] = Math.round(f.total * 100) / 100;
   updated++;
 }
-console.log(`aggregate：更新 ${updated} 天，缺净值份额的 ${missing} 天保持原值`);
 
 const baskets = JSON.parse(readFileSync(BASKETS, 'utf8')).baskets;
 let bUpdated = 0;
@@ -238,6 +242,30 @@ for (const b of baskets) {
 }
 console.log(`篮子：重算 ${bUpdated} 个`);
 
+let broadDays = 0;
+for (let i = 0; i < flowDates.length; i++) {
+  if (!flowByDate.has(flowDates[i])) continue;
+  let sum = 0;
+  for (const id of BROAD_IDS) {
+    const b = (history.baskets || []).find((x) => x.id === id);
+    if (b && typeof b.flow[i] === 'number') sum += b.flow[i];
+  }
+  history.aggregate[i] = Math.round(sum * 100) / 100;
+  broadDays++;
+}
+history.aggregateBasis = 'broad-baskets';
+
+function latestDate() {
+  try {
+    return JSON.parse(
+      readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'latest.json'), 'utf8')
+    ).date;
+  } catch {
+    return '';
+  }
+}
+console.log(`aggregate：按 ${BROAD_IDS.length} 个宽基篮子重算 ${broadDays} 天`);
+
 /*
  * 最新一天直接采用看板的数字：两边的品种范围不完全一样
  * （历史按全部有份额的品种，看板只算当日有净值、有变动的），
@@ -248,8 +276,7 @@ try {
     readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'latest.json'), 'utf8')
   );
   const i = history.flowDates.indexOf(latest.date);
-  if (i >= 0 && typeof latest.netAmount === 'number') {
-    history.aggregate[i] = latest.netAmount;
+  if (i >= 0) {
     for (const lb of latest.baskets || []) {
       const target = (history.baskets || []).find((x) => x.id === lb.id);
       if (target && typeof lb.amt === 'number') target.flow[i] = lb.amt;
@@ -257,6 +284,19 @@ try {
   }
 } catch {
   /* 没有 latest 就跳过 */
+}
+
+// 末端覆盖过篮子值，aggregate 要跟着再合成一次，否则和柱子对不上
+{
+  const i = history.flowDates.indexOf(latestDate());
+  if (i >= 0) {
+    let sum = 0;
+    for (const id of BROAD_IDS) {
+      const b = (history.baskets || []).find((x) => x.id === id);
+      if (b && typeof b.flow[i] === 'number') sum += b.flow[i];
+    }
+    history.aggregate[i] = Math.round(sum * 100) / 100;
+  }
 }
 
 history.updated = new Date().toISOString();
