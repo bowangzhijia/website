@@ -16,12 +16,38 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LATEST = join(ROOT, 'src', 'data', 'etf-share', 'latest.json');
 const PUB = join(ROOT, 'public', 'data', 'etf-share', 'latest.json');
 
+const CACHE_DIR = join(ROOT, 'scripts', '.nav-cache');
+mkdirSync(CACHE_DIR, { recursive: true });
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
 
 const latest = JSON.parse(readFileSync(LATEST, 'utf8'));
 const date = latest.date;
 console.log(`重算 ${date} 的金额为净值口径（${latest.rows.length} 只）`);
+
+/**
+ * 净值缓存（和 rebuild-nav-history 共用 scripts/.nav-cache）。
+ *
+ * 一份 {日期: 净值} 全历史，一次请求就能存下整只基金的净值。
+ * 有了它，一天跑四轮只有第一轮要联网，后面三轮直接读缓存。
+ */
+function readCache(code) {
+  try {
+    const m = JSON.parse(readFileSync(join(CACHE_DIR, `${code}.json`), 'utf8'));
+    return m && typeof m === 'object' ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(code, map) {
+  try {
+    writeFileSync(join(CACHE_DIR, `${code}.json`), JSON.stringify(map));
+  } catch {
+    /* 写不进去不影响主流程 */
+  }
+}
 
 async function fetchNav(code, date) {
   const url = `https://fund.eastmoney.com/pingzhongdata/${code}.js`;
@@ -59,8 +85,24 @@ for (const r of latest.rows) {
     navByCode.set(r.c, r.nav);
     continue;
   }
+  // 先看缓存，命中就完全不用联网
+  const cached = readCache(r.c);
+  if (cached && cached[date] > 0) {
+    navByCode.set(r.c, cached[date]);
+    r.nav = cached[date];
+    continue;
+  }
+
   const nav = await fetchNav(r.c, date);
-  if (nav > 0) navByCode.set(r.c, nav);
+  if (nav > 0) {
+    navByCode.set(r.c, nav);
+    // 抓到的只是当天一个数，但接口其实给了全历史——顺手合并进缓存
+    const map = cached || {};
+    if (!map[date]) map[date] = nav;
+    // 用「今天」而不是数据日期：rebuild-nav-history 靠它判断当天是否已经试过
+    map.__fetchedAt = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    writeCache(r.c, map);
+  }
   done++;
   if (done % 100 === 0) console.log(`  净值 ${done}/${latest.rows.filter((x) => x.d).length}（有效 ${navByCode.size}）`);
   await sleep(60);
