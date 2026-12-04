@@ -2501,6 +2501,59 @@ function ensureNav() {
 }
 
 /** 用净值重算历史资金流（读本地净值缓存，不联网，几秒） */
+/**
+ * 把当天的净值口径结果同步进历史（只改最后一天，秒级完成）。
+ *
+ * 原来每天调 rebuild-nav-history 全量重算 2600 多个交易日，
+ * 单是抓净值就要十几二十分钟，GitHub 的 20 分钟上限直接把任务砍掉
+ * （2026-12-03 22:20、23:20、12-04 07:20 连续三次被 cancel）。
+ *
+ * 历史全量重算只在「份额口径变了」「补历史缺口」时才需要，
+ * 那个脚本留着手动跑：node scripts/rebuild-nav-history.mjs
+ */
+function syncLatestToHistory() {
+  try {
+    const latest = JSON.parse(readFileSync(join(DATA_DIR, 'latest.json'), 'utf8'));
+    const histSrc = join(DATA_DIR, 'history.json');
+    const histPub = join(ROOT, 'public', 'data', 'etf-share', 'history.json');
+    if (!existsSync(histSrc)) return;
+
+    const hist = JSON.parse(readFileSync(histSrc, 'utf8'));
+    const i = (hist.flowDates || []).indexOf(latest.date);
+    if (i < 0) {
+      console.warn(`   ⚠ 历史里没有 ${latest.date} 这一天，跳过同步`);
+      return;
+    }
+
+    let n = 0;
+    for (const lb of latest.baskets || []) {
+      const hb = (hist.baskets || []).find((x) => x.id === lb.id);
+      if (!hb || !Array.isArray(hb.flow)) continue;
+      if (typeof lb.amt === 'number') {
+        hb.flow[i] = lb.amt;
+        n++;
+      }
+    }
+
+    // aggregate = 图上那几个宽基篮子的合计
+    const BROAD = ['hs300', 'sz50', 'zz500', 'zz1000', 'a500', 'kc50', 'cyb'];
+    let sum = 0;
+    for (const id of BROAD) {
+      const hb = (hist.baskets || []).find((x) => x.id === id);
+      if (hb && typeof hb.flow[i] === 'number') sum += hb.flow[i];
+    }
+    hist.aggregate[i] = Math.round(sum * 100) / 100;
+    hist.updated = new Date().toISOString();
+
+    const body = JSON.stringify(hist);
+    writeFileSync(histSrc, body);
+    writeFileSync(histPub, body);
+    console.log(`   ✔ 历史已同步 ${latest.date}（${n} 个篮子）`);
+  } catch (err) {
+    console.warn(`   ⚠ 历史同步失败：${err.message}`);
+  }
+}
+
 function runHistoryNav() {
   try {
     execFileSync(process.execPath, [join(ROOT, 'scripts', 'rebuild-nav-history.mjs')], {
@@ -2545,7 +2598,7 @@ main()
        * 所以必须等它跑完，再用净值把 aggregate 和篮子覆盖回来。
        */
       runNavRecalc();
-      runHistoryNav();
+      syncLatestToHistory();
     }
     refreshHs300Track();
   })
