@@ -456,6 +456,54 @@ function saveSnapshot(snap) {
   mkdirSync(dir, { recursive: true });
   writeIfChanged(snapshotPath(snap.date), snap, ['generatedAt']);
   _snapCache.set(snap.date, snap);
+  appendHistShares(snap);
+}
+
+/**
+ * 把当天份额写进月度份额库（hist-shares/YYYY-MM.json）。
+ *
+ * 以前份额只进 daily/，hist-shares 靠手动补历史脚本更新，
+ * 于是「份额存两份、读取要判断谁优先」。现在抓完就并进份额库，
+ * hist-shares 成为唯一的份额来源，daily 只留收盘价和名称的用途。
+ */
+function appendHistShares(snap) {
+  const ym = snap.date.slice(0, 7);
+  const dir = join(DATA_DIR, 'hist-shares');
+  const path = join(dir, `${ym}.json`);
+  mkdirSync(dir, { recursive: true });
+
+  let obj = { data: {} };
+  if (existsSync(path)) {
+    try {
+      obj = JSON.parse(readFileSync(path, 'utf8'));
+    } catch {
+      obj = { data: {} };
+    }
+  }
+  obj.data = obj.data || {};
+
+  const row = {};
+  for (const it of snap.items || []) {
+    if (it?.code && it.share > 0) row[it.code] = it.share;
+  }
+  if (!Object.keys(row).length) return;
+
+  const before = obj.data[snap.date];
+  // 同样的数据就不重复写，避免每天产生无意义的提交
+  if (before && Object.keys(before).length === Object.keys(row).length) {
+    const same = Object.keys(row).every((k) => before[k] === row[k]);
+    if (same) return;
+  }
+
+  obj.data[snap.date] = row;
+  writeFileSync(path, JSON.stringify(obj));
+
+  // 写完立刻回读校验：份额库是唯一来源，写失败必须当场报出来
+  const back = JSON.parse(readFileSync(path, 'utf8'));
+  const check = back?.data?.[snap.date];
+  if (!check || Object.keys(check).length !== Object.keys(row).length) {
+    throw new Error(`份额库写入校验失败：${snap.date}（${path}）`);
+  }
 }
 
 /** 已有的历史快照，按日期升序 */

@@ -58,27 +58,7 @@ for (const f of readdirSync(HS_DIR)) {
   }
 }
 
-// 每日快照（daily/）比 hist-shares 更全：最近几天只在这里
-const DAY_DIR = join(ROOT, 'src', 'data', 'etf-share', 'daily');
-if (existsSync(DAY_DIR)) {
-  for (const f of readdirSync(DAY_DIR)) {
-    if (!f.endsWith('.json')) continue;
-    const d = f.replace('.json', '');
-    try {
-      const snap = JSON.parse(readFileSync(join(DAY_DIR, f), 'utf8'));
-      const m = new Map();
-      for (const it of snap.items || []) {
-        if (it?.code && it.share > 0) {
-          m.set(it.code, it.share);
-          allCodes.add(it.code);
-        }
-      }
-      if (m.size) shareByDate.set(d, m);
-    } catch {
-      /* 坏文件跳过 */
-    }
-  }
-}
+// 份额只认 hist-shares（每日抓取时已并进去），不再从 daily/ 合并
 
 const dates = [...shareByDate.keys()].sort();
 console.log(`份额：${dates.length} 天，${allCodes.size} 只（${dates[0]} ~ ${dates[dates.length - 1]}）`);
