@@ -81,6 +81,8 @@ jobs:
             echo "定时/手动触发：复核并补齐"
             node scripts/etf-share.mjs --refresh
           fi
+          # 提交前再对齐一次：看板和历史是两份文件，漏了就会在页面上显示两个数
+          node scripts/sync-history-day.mjs
 
       - name: 提交
         id: commit
