@@ -243,6 +243,19 @@ for (const month of MONTHS) {
         if (!v.share) continue;
         row[code] = v.share;
       }
+      /*
+       * 打标记前必须确认真的写进东西了。
+       * 踩过的坑：接口 ok 但份额列还是空的（当天还没更新），
+       * 结果只写了 __sh 标记、一条数据没有，而且这标记会让以后永远跳过这一天
+       * ——2026-12-01 就是这么变成空壳的。
+       */
+      const got = Object.keys(row).filter((k) => !k.startsWith('__')).length;
+      if (got < 400) {
+        shFail++;
+        console.warn(`  沪市 ${d} 只有 ${got} 条有效份额，判定失败（重跑会补）`);
+        delete slice.data[d];
+        continue;
+      }
       row.__sh = true;
       slice.data[d] = row;
       await sleep(120);
@@ -288,6 +301,13 @@ for (const month of MONTHS) {
       for (const [code, v] of r.map) {
         if (!v.share) continue;
         row[code] = v.share;
+      }
+      // 同沪市：没写出东西就不许打完成标记，否则这天会被永久跳过
+      const gotSz = Object.keys(row).filter((k) => !k.startsWith('__')).length;
+      if (gotSz < 400) {
+        szFail++;
+        console.warn(`  深市 ${d} 只有 ${gotSz} 条有效份额，判定失败（重跑会补）`);
+        continue;
       }
       row.__sz = true;
       slice.data[d] = row;
