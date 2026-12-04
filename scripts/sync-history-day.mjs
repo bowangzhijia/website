@@ -32,8 +32,10 @@ const hist = JSON.parse(readFileSync(HIST_SRC, 'utf8'));
 const i = (hist.flowDates || []).indexOf(latest.date);
 
 if (i < 0) {
-  console.log(`history 里没有 ${latest.date}，跳过同步（需要重跑 buildHistory）`);
-  process.exit(0);
+  // 不静默跳过：history 里缺当天，说明 buildHistory 没跑或跑挂了，
+  // 页面会显示「历史没有今天」，这种状态不能发出去。
+  console.error(`✖ history 里没有 ${latest.date}，先跑 node scripts/etf-share.mjs --refresh`);
+  process.exit(1);
 }
 
 let n = 0;
@@ -61,6 +63,27 @@ if (changed) hist.updated = new Date().toISOString();
 const body = JSON.stringify(hist);
 writeFileSync(HIST_SRC, body);
 writeFileSync(HIST_PUB, body);
+
+/*
+ * 写完再回读校验一遍。这步是「保证」的关键：
+ * 对不上就让构建失败，宁可不发布，也不发一份两个数打架的页面。
+ */
+const check = JSON.parse(readFileSync(HIST_PUB, 'utf8'));
+const bad = [];
+for (const lb of latest.baskets || []) {
+  if (typeof lb.amt !== 'number') continue;
+  const hb = (check.baskets || []).find((x) => x.id === lb.id);
+  if (!hb) continue;
+  if (Math.abs((hb.flow[i] ?? 0) - lb.amt) > 0.001) {
+    bad.push(`${lb.id}: 看板 ${lb.amt} / 历史 ${hb.flow[i]}`);
+  }
+}
+
+if (bad.length) {
+  console.error(`✖ 校验失败，${bad.length} 个篮子仍不一致：`);
+  for (const b of bad) console.error(`   ${b}`);
+  process.exit(1);
+}
 
 console.log(
   changed
