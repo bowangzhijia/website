@@ -2554,6 +2554,19 @@ function syncLatestToHistory() {
   }
 }
 
+/** 同步当天到历史（独立脚本，build 前的 prebuild 也调它，保持一份实现） */
+function runSyncHistory() {
+  try {
+    execFileSync(process.execPath, [join(ROOT, 'scripts', 'sync-history-day.mjs')], {
+      cwd: ROOT,
+      stdio: 'ignore',
+    });
+    console.log('   ✔ 历史已同步当天数据');
+  } catch (err) {
+    console.warn(`   ⚠ 历史同步失败：${err.message}`);
+  }
+}
+
 function runHistoryNav() {
   try {
     execFileSync(process.execPath, [join(ROOT, 'scripts', 'rebuild-nav-history.mjs')], {
@@ -2598,7 +2611,7 @@ main()
        * 所以必须等它跑完，再用净值把 aggregate 和篮子覆盖回来。
        */
       runNavRecalc();
-      syncLatestToHistory();
+      runSyncHistory();
     }
     refreshHs300Track();
   })
