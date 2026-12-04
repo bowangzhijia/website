@@ -499,11 +499,16 @@ function appendHistShares(snap) {
   }
   if (!Object.keys(row).length) return;
 
+  // 忽略 __sh 这类内部标记，否则会把「只有标记没有数据」当成已有
   const before = obj.data[snap.date];
-  // 同样的数据就不重复写，避免每天产生无意义的提交
-  if (before && Object.keys(before).length === Object.keys(row).length) {
-    const same = Object.keys(row).every((k) => before[k] === row[k]);
-    if (same) return;
+  if (before) {
+    const beforeKeys = Object.keys(before).filter((k) => !k.startsWith('__'));
+    if (
+      beforeKeys.length === Object.keys(row).length &&
+      Object.keys(row).every((k) => before[k] === row[k])
+    ) {
+      return;
+    }
   }
 
   obj.data[snap.date] = row;
@@ -1437,7 +1442,14 @@ function writeLatest(date, { prev, rows }, dates) {
     const szCount = rows.filter((r) => r.market === 'sz' || /^(15|16)/.test(r.code)).length;
     if (szCount < 400) integrity.push(`深市只有 ${szCount} 条（正常 700+），可能抓取失败`);
     for (const b of allBaskets) {
-      if (b.members.length >= 5 && b.members.every((m) => !(m.share > 0))) {
+      /*
+       * 这里原来看的是 m.share，但导出的成员只保留 c/n/amt/sc，
+       * share 字段早就不存在了——于是每个篮子都会误报「全部成员无份额」。
+       * 改成回到 rows 里查真实的份额。
+       */
+      const memberCodes = new Set(b.members.map((m) => m.c));
+      const withShare = rows.filter((r) => memberCodes.has(r.code) && r.s > 0).length;
+      if (b.members.length >= 5 && withShare === 0) {
         integrity.push(`${b.name} 全部 ${b.members.length} 只成员无份额`);
       }
     }
