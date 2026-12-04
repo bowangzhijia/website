@@ -49,6 +49,30 @@ for (const lb of latest.baskets || []) {
   n++;
 }
 
+// 债券板块：history 里有序列就同步，没有就跳过（老数据没有这一块）
+for (const lb of latest.bonds || []) {
+  const hb = (hist.bonds || []).find((x) => x.id === lb.id);
+  if (!hb || !Array.isArray(hb.flow)) continue;
+  if (typeof lb.flow !== 'number') continue;
+  if (hb.flow[i] !== lb.flow) changed++;
+  hb.flow[i] = lb.flow;
+}
+
+// 行业：history.industries 有自己的一套日期，按日期定位
+const indHist = hist.industries;
+if (indHist?.dates && Array.isArray(indHist.items)) {
+  const j = indHist.dates.indexOf(latest.date);
+  if (j >= 0) {
+    for (const li of latest.industries || []) {
+      const hi = indHist.items.find((x) => x.id === li.id);
+      if (!hi || !Array.isArray(hi.flow)) continue;
+      if (typeof li.flow !== 'number') continue;
+      if (hi.flow[j] !== li.flow) changed++;
+      hi.flow[j] = li.flow;
+    }
+  }
+}
+
 let sum = 0;
 for (const id of BROAD) {
   const hb = (hist.baskets || []).find((x) => x.id === id);

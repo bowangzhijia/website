@@ -114,14 +114,49 @@ const streak = pool
   .sort((a, b) => b.st - a.st)
   .slice(0, 10);
 
+/*
+ * 聚合值统一从 history.json 取，latest 只提供明细（成分、规模、榜单行）。
+ *
+ * 为什么这么改：同一个篮子的合计原来在 latest 和 history 里各算一遍，
+ * 只要有一边漏更新，页面上就会出现两个数（2026-12-04 就翻过车）。
+ * 现在合计只有一个来源——history 的当天格子；latest 那边的 amt/flow 只作兜底。
+ */
+const flowDates: string[] = (history as any)?.flowDates ?? [];
+const dayIdx = flowDates.indexOf(data?.date ?? '');
+const histBasketMap = new Map(
+  ((history as any)?.baskets ?? []).map((b: any) => [b.id, b.flow?.[dayIdx]])
+);
+const indHist: any = (history as any)?.industries;
+const indArr: string[] = indHist?.dates ?? [];
+const indIdx = indArr.indexOf(data?.date ?? '');
+const histIndMap = new Map(
+  (indHist?.items ?? []).map((x: any) => [x.id, x.flow?.[indIdx]])
+);
+const histBondMap = new Map(
+  ((history as any)?.bonds ?? []).map((x: any) => [x.id, x.flow?.[dayIdx]])
+);
+
+/** 有 history 就用它，没有才退回 latest 的值 */
+const pick = (fromHist: any, fallback: any) =>
+  typeof fromHist === 'number' ? fromHist : fallback;
+
 /** 宽基篮子（按指数加总，配置见 src/data/etf-share/baskets.json） */
-const baskets: any[] = data?.baskets ?? [];
+const baskets: any[] = (data?.baskets ?? []).map((b: any) => ({
+  ...b,
+  amt: pick(histBasketMap.get(b.id), b.amt),
+}));
 const basketAmount = baskets.reduce((s: number, b: any) => s + (b.amt || 0), 0);
 
 /** 份额单日变化 ≥11% 的，列出来供人工核对（折算还是大额申赎，看公告才能定） */
 const anomalies: any[] = (data?.anomalies ?? []).slice(0, 30);
-const industries: any[] = data?.industries ?? [];
-const bonds: any[] = data?.bonds ?? [];
+const industries: any[] = (data?.industries ?? []).map((x: any) => ({
+  ...x,
+  flow: pick(histIndMap.get(x.id), x.flow),
+}));
+const bonds: any[] = (data?.bonds ?? []).map((x: any) => ({
+  ...x,
+  flow: pick(histBondMap.get(x.id), x.flow),
+}));
 
 const [, mm, dd] = (data?.date || '---- -- --').split('-');
 const dateLabel = mm ? `${Number(mm)}月${Number(dd)}日` : '';

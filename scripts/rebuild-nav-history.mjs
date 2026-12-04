@@ -24,6 +24,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const HS_DIR = join(ROOT, 'src', 'data', 'etf-share', 'hist-shares');
 const HIST = join(ROOT, 'src', 'data', 'etf-share', 'history.json');
 const BASKETS = join(ROOT, 'src', 'data', 'etf-share', 'baskets.json');
+const BONDS = join(ROOT, 'src', 'data', 'etf-share', 'bonds.json');
 const CACHE = join(ROOT, 'scripts', '.nav-cache');
 
 const UA =
@@ -311,6 +312,39 @@ try {
     }
     history.aggregate[i] = Math.round(sum * 100) / 100;
   }
+}
+
+/*
+ * 债券板块序列。
+ * 这一块原来只在 latest.json 里有当天值，没法参与「单一数据源」，
+ * 所以按固定成分（bonds.json）重算一遍历史，和宽基篮子同一套算法。
+ */
+try {
+  const bondDefs = JSON.parse(readFileSync(BONDS, 'utf8')).bonds || [];
+  const out = bondDefs.map((b) => ({ id: b.id, name: b.name, flow: [] }));
+  for (let i = 0; i < flowDates.length; i++) {
+    const f = flowByDate.get(flowDates[i]);
+    for (let k = 0; k < bondDefs.length; k++) {
+      if (!f) {
+        out[k].flow.push(null);
+        continue;
+      }
+      let sum = 0;
+      let hit = 0;
+      for (const code of bondDefs[k].codes) {
+        const v = f.byCode.get(code);
+        if (v != null) {
+          sum += v;
+          hit++;
+        }
+      }
+      out[k].flow.push(hit ? Math.round(sum * 100) / 100 : null);
+    }
+  }
+  history.bonds = out;
+  console.log(`债券：${out.length} 个板块`);
+} catch (err) {
+  console.warn(`债券序列重算跳过：${err.message}`);
 }
 
 history.updated = new Date().toISOString();
