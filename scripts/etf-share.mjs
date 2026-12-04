@@ -451,6 +451,17 @@ function writeIfChanged(path, obj, ignoreKeys = []) {
   return true;
 }
 
+/** 这一天的快照是不是「只有沪市」的半成品 */
+function isPartialSnapshot(d) {
+  const p = snapshotPath(d);
+  if (!existsSync(p)) return false;
+  try {
+    return JSON.parse(readFileSync(p, 'utf8')).partial === true;
+  } catch {
+    return false;
+  }
+}
+
 function saveSnapshot(snap) {
   const dir = join(DATA_DIR, 'daily');
   mkdirSync(dir, { recursive: true });
@@ -2487,7 +2498,12 @@ async function main() {
      * 以前按今天记一次，导致早上复核完昨天、晚上就不抓今天了——
      * 现在所有定时都走 --refresh，这个坑必须按天记。
      */
-    if (args.refresh && refreshedToday(d)) {
+    /*
+     * 半天数据不能算「复核过」。
+     * 深交所在 23:20 左右才发布，22:20 那次只拿到沪市，打了 partial；
+     * 如果这里照样跳过，23:20 那次就不会去补深市，只能等第二天早上。
+     */
+    if (args.refresh && refreshedToday(d) && !isPartialSnapshot(d)) {
       console.log(`${d} 已经成功复核过，本次跳过`);
       await buildHistory();
       return;
