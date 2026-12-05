@@ -802,6 +802,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
   .bk__sum {
     display: flex;
     align-items: baseline;
+    flex-wrap: wrap; /* 卡片窄的时候宁可换行，也不能把名称挤成 0 宽 */
     gap: 8px;
     cursor: pointer;
     list-style: none;
@@ -872,8 +873,13 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
     display: flex;
     align-items: baseline;
     gap: 5px;
-    flex: 1;
-    min-width: 0;
+    /*
+     * 别用 flex:1 + min-width:0：横屏时卡片只有 200 多像素，
+     * 金额和规模会把名称挤到 0 宽，标题就整个消失了。
+     * 保持自然宽度，放不下就让后面的内容换行。
+     */
+    flex: 0 0 auto;
+    min-width: max-content;
     font-size: 12.5px;
     font-weight: 600;
     margin-bottom: 0;
