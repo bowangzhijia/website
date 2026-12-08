@@ -145,6 +145,14 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
     const dates: string[] = data.dates || []; // 上证指数全历史
     const klineSh: any[] = data.kline || []; // [开,收,高,低]，和 dates 对齐
     const kline300: any[] = data.kline300 || [];
+    /*
+     * 沪深300 前 3445 个日期是 null（2005 年才发布）。
+     * ECharts 给带空值的 K 线序列分配的带宽会异常偏小，导致整根蜡烛像一条线。
+     * 把前段的空值填成第一根有效值（一条平线），序列就没有空值了，
+     * 带宽和上证完全一致；平线段只在缩放回 2005 年以前才看得到。
+     */
+    const first300 = kline300.find((x) => x && x[1] > 0) || [0, 0, 0, 0];
+    const kline300Fill: any[] = kline300.map((x) => (x && x[1] > 0 ? x : first300));
     let kline: any[] = klineSh.concat();
     let idxLabel = '上证指数';
     const flowStart: number = Number(data.flowStart) || 0;
@@ -165,7 +173,7 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
     idxBtns.forEach((b) => {
       b.addEventListener('click', () => {
         idxBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-        kline = b.dataset.index === 'hs300' ? kline300.concat() : klineSh.concat();
+        kline = b.dataset.index === 'hs300' ? kline300Fill.concat() : klineSh.concat();
         idxLabel = b.dataset.index === 'hs300' ? '沪深300' : '上证指数';
         render(current);
       });
