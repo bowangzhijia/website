@@ -104,6 +104,7 @@ const hsCount = (hsData.items || []).length;
     let idxSh: Map<string, number> = new Map();
     let idx300: Map<string, number> = new Map();
     let idxLastDate = '';
+    let idxDates: string[] = [];
 
     let data: Payload;
     try {
@@ -129,6 +130,7 @@ const hsCount = (hsData.items || []).length;
           idxSh = mk(hist.kline || []);
           idx300 = mk(hist.kline300 || []);
           const ds: string[] = hist.dates || [];
+          idxDates = ds;
           idxLastDate = ds[ds.length - 1] || '';
         }
       } catch {
@@ -229,8 +231,13 @@ const hsCount = (hsData.items || []).length;
     };
 
     const labelOf = (k: string): string => {
-      if (period === 'week') return `${k} 周`;
-      return k; // 日 2026-12-02 / 月 2026-12 / 季 2026 Q4 / 年 2026
+      if (period !== 'week') return k; // 日 2026-12-02 / 月 2026-12 / 季 2026 Q4 / 年 2026
+      // 周标签显示当周最后一个交易日，别写成周一（12-08 那周写成 12-07 会误导）
+      const mon = k.replace(' 周', '');
+      const end = shiftDay(mon, 6);
+      let best = mon;
+      for (const d of idxDates) if (d >= mon && d <= end) best = d;
+      return `${best} 周`;
     };
 
     /** 返回 { labels, rows, shares }：rows = 期内净申赎合计，shares = 期内最后一个交易日的份额 */
