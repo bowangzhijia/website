@@ -166,19 +166,32 @@ const { ver = String(Date.now()) } = Astro.props;
       return t.toISOString().slice(0, 10);
     };
 
+    const monthEnd = (y: number, m: number) =>
+      new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+
     const periodEnd = (label: string): string => {
       if (period === 'day') return label.replace(' 周', '');
       if (period === 'week') return shiftDay(label.replace(' 周', ''), 6);
-      if (period === 'month') return `${label}-31`;
+      if (period === 'month') {
+        const [y, m] = label.split('-').map(Number);
+        return monthEnd(y, m);
+      }
       if (period === 'quarter') {
-        const [y, q] = label.split(' Q');
-        return `${y}-${String(Number(q) * 3).padStart(2, '0')}-31`;
+        const [y, q] = label.split(' Q').map(Number);
+        return monthEnd(y, q * 3);
       }
       return `${label}-12-31`;
     };
 
+    /*
+     * 取某个日期（或之前最近一个交易日）的收盘价。
+     * 月末/季末经常落在未来（比如现在还只是 12 月初，季末是 12-31），
+     * 所以先把目标日期夹到「最后一个有数据的日期」，再往前找。
+     */
+    let idxLastDate = '';
     const closeByDate = (d: string, map: Map<string, number>): number | null => {
-      for (let k = 0; k < 15; k++) {
+      if (idxLastDate && d > idxLastDate) d = idxLastDate;
+      for (let k = 0; k < 10; k++) {
         const v = map.get(shiftDay(d, -k));
         if (v != null) return v;
       }
@@ -352,6 +365,8 @@ const { ver = String(Date.now()) } = Astro.props;
         };
         idxSh = mkClose(data.kline || []);
         idx300 = mkClose(data.kline300 || []);
+        const ds: string[] = data.dates || [];
+        idxLastDate = ds[ds.length - 1] || '';
 
 
 
