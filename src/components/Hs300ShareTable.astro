@@ -39,10 +39,6 @@ const hsCount = (hsData.items || []).length;
       <button class="hs__p" type="button" data-p="quarter" aria-pressed="false">季</button>
       <button class="hs__p" type="button" data-p="year" aria-pressed="false">年</button>
     </div>
-    <div class="hs__idx" role="group" aria-label="对标指数">
-      <button type="button" data-k="sh" aria-pressed="true">上证指数</button>
-      <button type="button" data-k="hs300" aria-pressed="false">沪深300</button>
-    </div>
     <button class="hs__dl" type="button" data-dl>下载 Excel</button>
   </div>
   <p class="hs__sub">
@@ -167,9 +163,7 @@ const hsCount = (hsData.items || []).length;
     };
 
     /** 标签一律带完整年份：只写「12-02」跨年时根本分不清是哪一年 */
-    /** 指数来源：和资金流入流出图用的是同一份 history.json 里的序列 */
-    let idxMode: 'sh' | 'hs300' = 'sh';
-    const idxName = () => (idxMode === 'hs300' ? '沪深300' : '上证指数');
+    /* 两根指数同时显示，不再需要切换 */
 
     const shiftDay = (d: string, delta: number) => {
       const t = new Date(d + 'T00:00:00Z');
@@ -233,9 +227,6 @@ const hsCount = (hsData.items || []).length;
       if (end == null || base == null || base === 0) return null;
       return ((end - base) / base) * 100;
     };
-
-    const buildCloseMap = (): Map<string, number> =>
-      idxMode === 'hs300' ? idx300 : idxSh;
 
     const labelOf = (k: string): string => {
       if (period === 'week') return `${k} 周`;
@@ -339,8 +330,10 @@ const hsCount = (hsData.items || []).length;
 
       theadRow.innerHTML =
         '<th class="hs__date">日期</th>' +
-        `<th class="hs__code hs__idxth">${idxName()}</th>` +
-        '<th class="hs__code hs__idxth">涨跌幅</th>' +
+        '<th class="hs__code hs__idxth">上证指数</th>' +
+        '<th class="hs__code hs__idxth">上证涨跌</th>' +
+        '<th class="hs__code hs__idxth">沪深300</th>' +
+        '<th class="hs__code hs__idxth">沪深300涨跌</th>' +
         data.items
           .map((it) => {
             // 「沪深300ETF华泰柏瑞」按语义断行：沪深300 / ETF / 华泰柏瑞 / 代码，
@@ -359,7 +352,6 @@ const hsCount = (hsData.items || []).length;
 
       lastView = { labels, rows, shares };
 
-      const closeMap = buildCloseMap();
 
       // 日视图补一行「只有指数」的最新交易日（份额还没发布时）
       if (period === 'day' && idxLastDate && labels[0] !== idxLastDate) {
@@ -375,32 +367,26 @@ const hsCount = (hsData.items || []).length;
           const col = rows.map((r) => r[j]);
           const known = col.filter((v) => v != null) as number[];
           const sum = known.length ? known.reduce((s, v) => s + v, 0) : null;
-          const close = idxClose(l, closeMap);
-          const pct = idxPct(l, closeMap);
-          const pctHtml =
-            pct == null
-              ? '—'
-              : `<span class="${pct > 0 ? 'hs-up' : pct < 0 ? 'hs-down' : ''}">${
-                  pct > 0 ? '+' : ''
-                }${pct.toFixed(2)}%</span>`;
-          return `<tr><td class="hs__date">${labelOf(l)}</td><td class="hs__idxv">${
-            close == null ? '—' : close.toFixed(2)
-          }</td><td class="hs__idxv">${pctHtml}</td>${cells}${cellHtml(sum, null, true)}</tr>`;
+          const cellIdx = (m: Map<string, number>) => {
+            const c = idxClose(l, m);
+            const p = idxPct(l, m);
+            const pt =
+              p == null
+                ? '—'
+                : `<span class="${p > 0 ? 'hs-up' : p < 0 ? 'hs-down' : ''}">${
+                    p > 0 ? '+' : ''
+                  }${p.toFixed(2)}%</span>`;
+            return (
+              `<td class="hs__idxv">${c == null ? '—' : c.toFixed(2)}</td>` +
+              `<td class="hs__idxv">${pt}</td>`
+            );
+          };
+          return `<tr><td class="hs__date">${labelOf(l)}</td>${cellIdx(idxSh)}${cellIdx(
+            idx300
+          )}${cells}${cellHtml(sum, null, true)}</tr>`;
         })
         .join('');
     };
-
-    root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const k = btn.dataset.k as 'sh' | 'hs300';
-        if (k === idxMode) return;
-        idxMode = k;
-        root.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) => {
-          b.setAttribute('aria-pressed', String(b === btn));
-        });
-        render();
-      });
-    });
 
     root.querySelectorAll<HTMLButtonElement>('.hs__p').forEach((btn) => {
       btn.addEventListener('click', () => {

@@ -26,10 +26,7 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
     <section class="fc" data-flowchart data-ver={ver}>
       <div class="fc__head">
         <h2 class="fc__h">资金流入流出图</h2>
-        <div class="fc__idx" role="group" aria-label="对标指数">
-          <button type="button" data-index="sh" aria-pressed="true">上证指数</button>
-          <button type="button" data-index="hs300" aria-pressed="false">沪深300</button>
-        </div>
+        <div class="fc__idxv" data-idxv></div>
       </div>
 
       <div class="fc__tabs" role="tablist">
@@ -103,6 +100,29 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
   const root = document.querySelector('[data-flowchart]') as HTMLElement | null;
   // 版本号从 data 属性读（客户端脚本拿不到 frontmatter 变量）
   const ver = root?.dataset.ver || String(Date.now());
+
+  /** 两根指数的最新收盘 + 涨跌幅，写在标题右边，不用切换也能一起看到 */
+  function renderIdxValues(k1: any[], k300: any[]) {
+    const box = root?.querySelector('[data-idxv]') as HTMLElement | null;
+    if (!box) return;
+    const pick = (arr: any[]) => {
+      for (let i = arr.length - 1; i >= 0; i--) {
+        if (!arr[i]) continue;
+        let prev = null;
+        for (let j = i - 1; j >= 0; j--) if (arr[j]) { prev = arr[j]; break; }
+        return { c: arr[i][1], pct: prev ? ((arr[i][1] - prev[1]) / prev[1]) * 100 : null };
+      }
+      return null;
+    };
+    const fmt = (x: any) =>
+      x
+        ? `${x.c.toFixed(2)}<i class="${x.pct > 0 ? 'up' : x.pct < 0 ? 'down' : ''}">${
+            x.pct == null ? '' : `${x.pct > 0 ? '+' : ''}${x.pct.toFixed(2)}%`
+          }</i>`
+        : '—';
+    box.innerHTML =
+      `<span>上证 ${fmt(pick(k1))}</span><span>沪深300 ${fmt(pick(k300))}</span>`;
+  }
 
   if (root) boot();
 
@@ -639,6 +659,7 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
       });
     });
 
+    renderIdxValues(klineSh, kline300);
     render(0);
 
     window.addEventListener('resize', () => chart?.resize());
@@ -671,6 +692,28 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
     font-size: 13px;
     color: var(--muted);
     line-height: 1.65;
+  }
+
+  .fc .fc__idxv {
+    margin-left: auto;
+    display: flex;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fc .fc__idxv i {
+    font-style: normal;
+    margin-left: 4px;
+  }
+
+  .fc .fc__idxv i.up {
+    color: #d92d20;
+  }
+
+  .fc .fc__idxv i.down {
+    color: #128a4e;
   }
 
   .fc .fc__idx {
