@@ -575,6 +575,11 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
               name: idxLabel,
               type: 'candlestick',
               data: ohlc,
+              /*
+               * 固定 4px：自适应宽度会让两根指数看起来粗细不同
+               * （同样 177 根，ECharts 分配的带宽不一致），干脆写死。
+               */
+              barWidth: 4,
               itemStyle: { color: up, color0: down, borderColor: up, borderColor0: down },
             },
             {
