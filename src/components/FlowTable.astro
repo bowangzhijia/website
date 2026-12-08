@@ -189,6 +189,22 @@ const { ver = String(Date.now()) } = Astro.props;
      * 所以先把目标日期夹到「最后一个有数据的日期」，再往前找。
      */
     let idxLastDate = '';
+    /**
+     * 周视图的标签原本是「周一」，看起来像数据停在周一。
+     * 显示成这一周最后一个交易日：本周有 12-08 就显示 12-08。
+     */
+    const dayLabel = (label: string): string => {
+      if (period !== 'week' && period !== 'day') return label;
+      if (period === 'day') return label;
+      const mon = label.replace(' 周', '');
+      const end = shiftDay(mon, 6);
+      let best = mon;
+      for (const d of klineDates) {
+        if (d >= mon && d <= end) best = d;
+      }
+      return best + ' 周';
+    };
+
     const closeByDate = (d: string, map: Map<string, number>): number | null => {
       if (idxLastDate && d > idxLastDate) d = idxLastDate;
       for (let k = 0; k < 10; k++) {
@@ -218,6 +234,9 @@ const { ver = String(Date.now()) } = Astro.props;
       if (end == null || base == null || base === 0) return null;
       return ((end - base) / base) * 100;
     };
+
+    /** K 线日期轴（用来把「周一」换成当周最后交易日） */
+    let klineDates: string[] = [];
 
     let idxSh = new Map<string, number>();
     let idx300 = new Map<string, number>();
@@ -297,7 +316,7 @@ const { ver = String(Date.now()) } = Astro.props;
                   p > 0 ? '+' : ''
                 }${p.toFixed(2)}%</td>`;
           let html =
-            `<tr><td class="ft__d">${labels[i]}</td>` +
+            `<tr><td class="ft__d">${dayLabel(labels[i])}</td>` +
             `<td class="r ft__idx">${c1 == null ? '—' : c1.toFixed(2)}</td>` +
             cellPct(p1) +
             `<td class="r ft__idx">${c2 == null ? '—' : c2.toFixed(2)}</td>` +
@@ -373,6 +392,7 @@ const { ver = String(Date.now()) } = Astro.props;
           });
           return m;
         };
+        klineDates = data.dates || [];
         idxSh = mkClose(data.kline || []);
         idx300 = mkClose(data.kline300 || []);
         const ds: string[] = data.dates || [];
