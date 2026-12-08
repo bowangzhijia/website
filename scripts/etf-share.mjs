@@ -1609,13 +1609,16 @@ async function fetchKlineSmart(old, secid = '1.000001', key = 'kline') {
     return [];
   }
 
-  const merged = old.dates.map((d, i) => ({
-    d,
-    o: prev[i]?.[0] ?? 0,
-    c: prev[i]?.[1] ?? 0,
-    h: prev[i]?.[2] ?? 0,
-    l: prev[i]?.[3] ?? 0,
-  }));
+  /*
+   * 有些日期本来就没有这根 K 线（沪深300 是 2005 年才有的），
+   * 必须保留 null。填成 0 会在图上画出一堆贴地的假蜡烛，纵轴也会被拉平。
+   */
+  const merged = old.dates.map((d, i) => {
+    const p = prev[i];
+    return p && p[1] > 0
+      ? { d, o: p[0], c: p[1], h: p[2], l: p[3] }
+      : { d, o: 0, c: 0, h: 0, l: 0, empty: true };
+  });
   const idx = new Map(merged.map((x, i) => [x.d, i]));
   for (const b of tail) {
     const at = idx.get(b.d);
@@ -2308,7 +2311,7 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
    * 沪深300 按日期对齐到与上证同一根时间轴上。
    * 300 指数 2005 年才有，前面那些日期补 null，前端跳过即可。
    */
-  const k300Map = new Map(sh300.map((x) => [x.d, x]));
+  const k300Map = new Map(sh300.filter((x) => !x.empty).map((x) => [x.d, x]));
   const kline300Arr = klineDates.map((d) => {
     const b = k300Map.get(d);
     return b ? [b.o, b.c, b.h, b.l] : null;

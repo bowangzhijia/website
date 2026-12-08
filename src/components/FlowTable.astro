@@ -156,6 +156,39 @@ const { ver = String(Date.now()) } = Astro.props;
     const signed = (v: number) => (v > 0 ? '+' : '') + n2(v);
 
     /** 把日期归到「月 / 季 / 年」的桶里 */
+    /*
+     * 两根指数的收盘价，来源是 history.json——和上面的资金流入流出图、
+     * 沪深300 份额追踪表同一份文件、同一组数字。
+     */
+    const shiftDay = (d: string, delta: number) => {
+      const t = new Date(d + 'T00:00:00Z');
+      t.setUTCDate(t.getUTCDate() + delta);
+      return t.toISOString().slice(0, 10);
+    };
+
+    const periodEnd = (label: string): string => {
+      if (period === 'day') return label.replace(' 周', '');
+      if (period === 'week') return shiftDay(label.replace(' 周', ''), 6);
+      if (period === 'month') return `${label}-31`;
+      if (period === 'quarter') {
+        const [y, q] = label.split(' Q');
+        return `${y}-${String(Number(q) * 3).padStart(2, '0')}-31`;
+      }
+      return `${label}-12-31`;
+    };
+
+    const closeAt = (label: string, map: Map<string, number>): number | null => {
+      const end = periodEnd(label);
+      for (let k = 0; k < 15; k++) {
+        const v = map.get(shiftDay(end, -k));
+        if (v != null) return v;
+      }
+      return null;
+    };
+
+    let idxSh = new Map<string, number>();
+    let idx300 = new Map<string, number>();
+
     const bucketOf = (d: string): string => {
       if (period === 'week') {
         const dt = new Date(d + 'T00:00:00Z');
@@ -203,12 +236,18 @@ const { ver = String(Date.now()) } = Astro.props;
       const { labels, rows } = aggregate();
 
       thead.innerHTML =
-        '<th>日期</th>' + names.map((n) => `<th class="r">${n}</th>`).join('');
+        '<th>日期</th><th class="r">上证指数</th><th class="r">沪深300</th>' +
+        names.map((n) => `<th class="r">${n}</th>`).join('');
 
       const list = expanded ? rows : rows.slice(0, SHOW_N);
       tbody.innerHTML = list
         .map((r, i) => {
-          let html = `<tr><td class="ft__d">${labels[i]}</td>`;
+          const c1 = closeAt(labels[i], idxSh);
+          const c2 = closeAt(labels[i], idx300);
+          let html =
+            `<tr><td class="ft__d">${labels[i]}</td>` +
+            `<td class="r ft__idx">${c1 == null ? '—' : c1.toFixed(2)}</td>` +
+            `<td class="r ft__idx">${c2 == null ? '—' : c2.toFixed(2)}</td>`;
           for (let c = 0; c < r.length; c++) {
             const v = r[c];
             const cls = c === r.length - 1 ? 'ft__sum' : '';
@@ -271,6 +310,17 @@ const { ver = String(Date.now()) } = Astro.props;
         const res = await fetch(`/data/etf-share/history.json?v=${encodeURIComponent(ver)}`);
         if (!res.ok) throw new Error('load failed');
         const data = await res.json();
+
+        const mkClose = (arr: any[]) => {
+          const m = new Map<string, number>();
+          (data.dates || []).forEach((d: string, i: number) => {
+            const v = arr?.[i];
+            if (v) m.set(d, v[1]);
+          });
+          return m;
+        };
+        idxSh = mkClose(data.kline || []);
+        idx300 = mkClose(data.kline300 || []);
 
 
 
