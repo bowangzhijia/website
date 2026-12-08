@@ -571,6 +571,7 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
               name: '上证指数',
               type: 'candlestick',
               data: ohlc,
+              barMaxWidth: 6,
               itemStyle: { color: up, color0: down, borderColor: up, borderColor0: down },
             },
             {
@@ -699,7 +700,6 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
   }
 
   .fc .fc__idxv {
-    margin-left: auto;
     display: flex;
     gap: 12px;
     font-size: 12px;
@@ -723,7 +723,7 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
   .fc .fc__idx {
     display: flex;
     gap: 4px;
-    margin-left: auto;
+    margin-left: auto; /* 推到右上角 */
   }
 
   .fc .fc__idx button {
