@@ -187,13 +187,36 @@ const hsCount = (hsData.items || []).length;
       return `${label}-12-31`;
     };
 
-    const idxClose = (label: string, map: Map<string, number>): number | null => {
-      const end = periodEnd(label);
+    /** 周期起点（用来找「期初前一个交易日的收盘」算涨跌幅） */
+    const periodStart = (label: string): string => {
+      if (period === 'day') return label.replace(' 周', '');
+      if (period === 'week') return label.replace(' 周', '');
+      if (period === 'month') return `${label}-01`;
+      if (period === 'quarter') {
+        const [y, q] = label.split(' Q');
+        return `${y}-${String((Number(q) - 1) * 3 + 1).padStart(2, '0')}-01`;
+      }
+      return `${label}-01-01`;
+    };
+
+    /** 按日期取收盘价，往前最多找 15 天（跨周末/长假） */
+    const closeByDate = (d: string, map: Map<string, number>): number | null => {
       for (let k = 0; k < 15; k++) {
-        const v = map.get(shiftDay(end, -k));
+        const v = map.get(shiftDay(d, -k));
         if (v != null) return v;
       }
       return null;
+    };
+
+    const idxClose = (label: string, map: Map<string, number>): number | null =>
+      closeByDate(periodEnd(label), map);
+
+    /** 涨跌幅 = 期末收盘 / 期初前一交易日收盘 - 1 */
+    const idxPct = (label: string, map: Map<string, number>): number | null => {
+      const end = closeByDate(periodEnd(label), map);
+      const base = closeByDate(shiftDay(periodStart(label), -1), map);
+      if (end == null || base == null || base === 0) return null;
+      return ((end - base) / base) * 100;
     };
 
     const buildCloseMap = (): Map<string, number> =>
@@ -302,6 +325,7 @@ const hsCount = (hsData.items || []).length;
       theadRow.innerHTML =
         '<th class="hs__date">日期</th>' +
         `<th class="hs__code hs__idxth">${idxName()}</th>` +
+        '<th class="hs__code hs__idxth">涨跌幅</th>' +
         data.items
           .map((it) => {
             // 「沪深300ETF华泰柏瑞」按语义断行：沪深300 / ETF / 华泰柏瑞 / 代码，
@@ -329,9 +353,16 @@ const hsCount = (hsData.items || []).length;
           const known = col.filter((v) => v != null) as number[];
           const sum = known.length ? known.reduce((s, v) => s + v, 0) : null;
           const close = idxClose(l, closeMap);
+          const pct = idxPct(l, closeMap);
+          const pctHtml =
+            pct == null
+              ? '—'
+              : `<span class="${pct > 0 ? 'hs-up' : pct < 0 ? 'hs-down' : ''}">${
+                  pct > 0 ? '+' : ''
+                }${pct.toFixed(2)}%</span>`;
           return `<tr><td class="hs__date">${labelOf(l)}</td><td class="hs__idxv">${
             close == null ? '—' : close.toFixed(2)
-          }</td>${cells}${cellHtml(sum, null, true)}</tr>`;
+          }</td><td class="hs__idxv">${pctHtml}</td>${cells}${cellHtml(sum, null, true)}</tr>`;
         })
         .join('');
     };
