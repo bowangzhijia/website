@@ -1593,17 +1593,17 @@ const INDICES = [
  *
  * 兜底：旧数据不完整、或者补回来的比原来短，就退回全量抓一次。
  */
-async function fetchKlineSmart(old) {
-  const haveOld =
-    Array.isArray(old?.dates) && Array.isArray(old?.kline) && old.dates.length >= 7000;
+async function fetchKlineSmart(old, secid = '1.000001', key = 'kline') {
+  const prev = old?.[key];
+  const haveOld = Array.isArray(old?.dates) && Array.isArray(prev) && old.dates.length >= 7000;
 
-  if (!haveOld) return fetchIndexKline('1.000001', 'all');
+  if (!haveOld) return fetchIndexKline(secid, 'all');
 
   const lastDate = old.dates[old.dates.length - 1];
   const gap = (Date.parse(beijingToday()) - Date.parse(lastDate)) / 86400000;
   const days = Math.max(10, Math.min(60, Math.ceil(gap) + 15));
 
-  const tail = await fetchIndexKline('1.000001', days);
+  const tail = await fetchIndexKline(secid, days);
   if (!tail.length) {
     console.warn('   K 线增量没抓到，沿用上次的完整数据');
     return [];
@@ -1611,10 +1611,10 @@ async function fetchKlineSmart(old) {
 
   const merged = old.dates.map((d, i) => ({
     d,
-    o: old.kline[i][0],
-    c: old.kline[i][1],
-    h: old.kline[i][2],
-    l: old.kline[i][3],
+    o: prev[i]?.[0] ?? 0,
+    c: prev[i]?.[1] ?? 0,
+    h: prev[i]?.[2] ?? 0,
+    l: prev[i]?.[3] ?? 0,
   }));
   const idx = new Map(merged.map((x, i) => [x.d, i]));
   for (const b of tail) {
@@ -2195,6 +2195,43 @@ async function flowsFromExchange(bars, fromDate, toDate, industrySets = null) {
  * deepBars > 1 时走交易所直接抓长期；否则从快照算。
  * 两种模式结果会合并，避免日常运行把长期历史覆盖成最近 30 天。
  */
+/**
+ * 只更新指数 K 线（收盘后 16:00~19:00 用）。
+ *
+ * ETF 份额要到 19:00 之后才发布，这段时间跑完整流程只能抓到半天数据；
+ * 但指数收盘价 15:00 就有了，图上的蜡烛不该等份额。
+ * 所以这个模式只拉两根指数、改写 history 的 kline，不动任何资金流。
+ */
+async function updateKlineOnly() {
+  const p = join(DATA_DIR, 'history.json');
+  if (!existsSync(p)) {
+    console.log('   还没有 history.json，先跑一次完整流程');
+    return;
+  }
+  const hist = JSON.parse(readFileSync(p, 'utf8'));
+
+  const sh = await fetchKlineSmart(hist);
+  if (!Array.isArray(sh) || sh.length < 7500) {
+    console.warn(`   K 线没抓全（${sh?.length || 0} 根），保持原样`);
+    return;
+  }
+  const sh300 = await fetchKlineSmart(hist, '1.000300', 'kline300');
+
+  hist.dates = sh.map((x) => x.d);
+  hist.kline = sh.map((x) => [x.o, x.c, x.h, x.l]);
+  const m300 = new Map(sh300.map((x) => [x.d, x]));
+  hist.kline300 = hist.dates.map((d) => {
+    const b = m300.get(d);
+    return b ? [b.o, b.c, b.h, b.l] : null;
+  });
+  hist.updated = new Date().toISOString();
+
+  const body = JSON.stringify(hist);
+  writeFileSync(p, body);
+  writeFileSync(join(ROOT, 'public', 'data', 'etf-share', 'history.json'), body);
+  console.log(`   ✔ K 线已更新到 ${hist.dates[hist.dates.length - 1]}（${hist.dates.length} 根，含沪深300）`);
+}
+
 async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKline = false) {
   const histPath = join(DATA_DIR, 'history.json');
   const old = existsSync(histPath) ? JSON.parse(readFileSync(histPath, 'utf8')) : null;
@@ -2237,6 +2274,8 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
   // K 线只用上证指数，拉成立以来全部（1990 至今 8000 多根）
   // 东财偶尔掐连接，抓不到就沿用上次存的，别让整次任务失败
   const sh = skipKline ? [] : await fetchKlineSmart(old);
+  // 沪深300 指数：图里要能切到对标基准，和上证一起增量维护
+  const sh300 = skipKline ? [] : await fetchKlineSmart(old, '1.000300', 'kline300');
   let klineDates;
   let klineArr;
 
@@ -2264,6 +2303,16 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
     klineDates = [];
     klineArr = [];
   }
+
+  /*
+   * 沪深300 按日期对齐到与上证同一根时间轴上。
+   * 300 指数 2005 年才有，前面那些日期补 null，前端跳过即可。
+   */
+  const k300Map = new Map(sh300.map((x) => [x.d, x]));
+  const kline300Arr = klineDates.map((d) => {
+    const b = k300Map.get(d);
+    return b ? [b.o, b.c, b.h, b.l] : null;
+  });
 
   /*
    * 裁掉末尾「有日期但没有数据」的那几天。
@@ -2365,6 +2414,7 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
     flowDates: dates,
     flowStart,
     kline: klineArr,
+    kline300: kline300Arr,
     // 篮子 flow 只存有份额的那一段，页面上按 flowStart 铺到全历史
     baskets: loadBaskets().map((b) => {
       const flow = flows[b.id] || [];
@@ -2500,6 +2550,21 @@ async function main() {
     if (args.article) generateArticle(today);
     await buildHistory();
     return;
+  }
+
+  /*
+   * 16:00~19:00 这段：指数收盘了，ETF 份额还没发布。
+   * 只更新 K 线，不跑资金流——否则抓到的半天数据会把当天算成「几乎没变化」。
+   */
+  {
+    const nowB = new Date(Date.now() + 8 * 3600e3);
+    const hh = nowB.getUTCHours();
+    const isWeekendDay = [0, 6].includes(nowB.getUTCDay());
+    if (args.refresh && hh >= 16 && hh < 19 && !isWeekendDay) {
+      console.log('收盘后、份额未发布：只更新指数 K 线');
+      await updateKlineOnly();
+      return;
+    }
   }
 
   for (let i = 0; i <= LOOKBACK_DAYS; i++) {

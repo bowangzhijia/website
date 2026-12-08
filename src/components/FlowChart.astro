@@ -26,6 +26,10 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
     <section class="fc" data-flowchart data-ver={ver}>
       <div class="fc__head">
         <h2 class="fc__h">资金流入流出图</h2>
+        <div class="fc__idx" role="group" aria-label="对标指数">
+          <button type="button" data-index="sh" aria-pressed="true">上证指数</button>
+          <button type="button" data-index="hs300" aria-pressed="false">沪深300</button>
+        </div>
       </div>
 
       <div class="fc__tabs" role="tablist">
@@ -115,7 +119,9 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
       return;
     }
     const dates: string[] = data.dates || []; // 上证指数全历史
-    const kline: any[] = data.kline || []; // [开,收,高,低]，和 dates 对齐
+    const klineSh: any[] = data.kline || []; // [开,收,高,低]，和 dates 对齐
+    const kline300: any[] = data.kline300 || [];
+    let kline: any[] = klineSh.concat();
     const flowStart: number = Number(data.flowStart) || 0;
     const baskets: any[] = (data.baskets || []).filter((b: any) =>
       ['hs300', 'sz50', 'zz500', 'zz1000', 'a500', 'kc50', 'cyb'].includes(b.id)
@@ -126,6 +132,19 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
     const canvas = root.querySelector('[data-canvas]') as HTMLElement;
     const legend = root.querySelector('[data-legend]') as HTMLElement;
     const note = root.querySelector('[data-note]') as HTMLElement;
+    /*
+     * 对标指数切换：上证（默认）或沪深300。
+     * 两根序列都是按 dates 对齐的数组，沪深300 在 2005 年之前是 null，画的时候跳过。
+     */
+    const idxBtns = Array.from(root.querySelectorAll('[data-index]')) as HTMLButtonElement[];
+    idxBtns.forEach((b) => {
+      b.addEventListener('click', () => {
+        idxBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        kline = b.dataset.index === 'hs300' ? kline300.concat() : klineSh.concat();
+        render(current);
+      });
+    });
+
     const tabs = Array.from(root.querySelectorAll('[data-idx]')) as HTMLButtonElement[];
 
     const css = (k: string, fb: string) => getComputedStyle(document.documentElement).getPropertyValue(k).trim() || fb;
@@ -636,6 +655,9 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
   }
 
   .fc__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     margin-bottom: 12px;
   }
 
@@ -649,6 +671,29 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
     font-size: 13px;
     color: var(--muted);
     line-height: 1.65;
+  }
+
+  .fc .fc__idx {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .fc .fc__idx button {
+    font: inherit;
+    font-size: 12px;
+    padding: 3px 9px;
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .fc .fc__idx button[aria-pressed='true'] {
+    border-color: var(--accent-border);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
   }
 
   .fc__tabs {
