@@ -360,6 +360,14 @@ const hsCount = (hsData.items || []).length;
       lastView = { labels, rows, shares };
 
       const closeMap = buildCloseMap();
+
+      // 日视图补一行「只有指数」的最新交易日（份额还没发布时）
+      if (period === 'day' && idxLastDate && labels[0] !== idxLastDate) {
+        labels = [idxLastDate, ...labels];
+        rows = rows.map((r) => [null, ...r]);
+        shares = shares.map((r) => [null, ...r]);
+      }
+
       tbody.innerHTML = labels
         .map((l, j) => {
           const cells = data.items.map((_, i) => cellHtml(rows[i][j], shares[i][j])).join('');

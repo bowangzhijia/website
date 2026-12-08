@@ -202,6 +202,8 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                     <summary class="bk__sum">
                       <div class="bk__name">
                         {b.name}
+                        {/* 截屏时能看到数据是哪一天的 */}
+                        <span class="bk__date">{mm}-{dd}</span>
                         <span class="bk__n">{b.n} 只</span>
                       </div>
                       <div class={`bk__v ${b.amt == null || b.amt === 0 ? 'dim' : b.amt > 0 ? 'up' : 'down'}`}>
@@ -867,6 +869,13 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
 
   .bk__tb .dim {
     color: var(--muted);
+  }
+
+  .bk__date {
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
 
   .bk__name {

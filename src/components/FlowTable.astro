@@ -266,7 +266,17 @@ const { ver = String(Date.now()) } = Astro.props;
     }
 
     function render() {
-      const { labels, rows } = aggregate();
+      let { labels, rows } = aggregate();
+
+      /*
+       * K 线收盘就有当天，但 ETF 份额要晚几小时。
+       * 日视图里补一行只有指数的「当天」，让用户截屏时能看到最新点位，
+       * 资金那几列显示「未出」——不写假的流入流出。
+       */
+      if (period === 'day' && idxLastDate && labels[0] !== idxLastDate) {
+        labels = [idxLastDate, ...labels];
+        rows = [new Array(names.length).fill(null), ...rows];
+      }
 
       thead.innerHTML =
         '<th>日期</th><th class="r">上证指数</th><th class="r">上证涨跌</th>' +
