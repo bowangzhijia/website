@@ -576,10 +576,12 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
               type: 'candlestick',
               data: ohlc,
               /*
-               * 固定 4px：自适应宽度会让两根指数看起来粗细不同
-               * （同样 177 根，ECharts 分配的带宽不一致），干脆写死。
+               * 用百分比而不是固定像素：
+               * 这个横轴有 8700 多个类目，barWidth 传 4 会被当成 4 个类目宽，
+               * 折算下来不到 1px——这就是沪深300 看起来「一根线」的原因。
+               * 传 '60%' 才是按当前每格带宽的 60% 画。
                */
-              barWidth: 4,
+              barWidth: '60%',
               itemStyle: { color: up, color0: down, borderColor: up, borderColor0: down },
             },
             {
