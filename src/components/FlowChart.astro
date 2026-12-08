@@ -146,6 +146,7 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
     const klineSh: any[] = data.kline || []; // [开,收,高,低]，和 dates 对齐
     const kline300: any[] = data.kline300 || [];
     let kline: any[] = klineSh.concat();
+    let idxLabel = '上证指数';
     const flowStart: number = Number(data.flowStart) || 0;
     const baskets: any[] = (data.baskets || []).filter((b: any) =>
       ['hs300', 'sz50', 'zz500', 'zz1000', 'a500', 'kc50', 'cyb'].includes(b.id)
@@ -165,6 +166,7 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
       b.addEventListener('click', () => {
         idxBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
         kline = b.dataset.index === 'hs300' ? kline300.concat() : klineSh.concat();
+        idxLabel = b.dataset.index === 'hs300' ? '沪深300' : '上证指数';
         render(current);
       });
     });
@@ -373,8 +375,10 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
           const prevC = i > 0 ? bars[i - 1].c : null;
           const chg = prevC ? ((b.c - prevC) / prevC) * 100 : null;
           const color = chg == null || chg === 0 ? '' : chg > 0 ? up : down;
-          // 数字本身就是收盘价，省掉「收」字
-          parts.push(`<b${color ? ` style="color:${color}"` : ''}>${b.c.toFixed(2)}</b>`);
+          // 数字本身就是收盘价，但要标明是哪根指数，否则用户不知道这是什么数
+          parts.push(
+            `<b${color ? ` style="color:${color}"` : ''}>${idxLabel} ${b.c.toFixed(2)}</b>`
+          );
           if (chg != null) {
             parts.push(`<span style="color:${color || muted}">${chg > 0 ? '+' : ''}${chg.toFixed(2)}%</span>`);
           }
@@ -568,10 +572,9 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
           ],
           series: [
             {
-              name: '上证指数',
+              name: idxLabel,
               type: 'candlestick',
               data: ohlc,
-              barMaxWidth: 6,
               itemStyle: { color: up, color0: down, borderColor: up, borderColor0: down },
             },
             {
