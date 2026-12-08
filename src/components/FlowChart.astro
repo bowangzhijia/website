@@ -26,6 +26,10 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
     <section class="fc" data-flowchart data-ver={ver}>
       <div class="fc__head">
         <h2 class="fc__h">资金流入流出图</h2>
+        <div class="fc__idx" role="group" aria-label="K线标的">
+          <button type="button" data-index="sh" aria-pressed="true">上证指数</button>
+          <button type="button" data-index="hs300" aria-pressed="false">沪深300</button>
+        </div>
         <div class="fc__idxv" data-idxv></div>
       </div>
 
