@@ -69,24 +69,6 @@ const { ver = '' } = Astro.props;
     margin-bottom: 10px;
   }
 
-  .tv__tab {
-    font: inherit;
-    font-size: 12px;
-    padding: 3px 9px;
-    border: 1px solid var(--hairline);
-    border-radius: 6px;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .tv__tab[aria-pressed='true'] {
-    border-color: var(--accent-border);
-    color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
-  }
-
   .tv__wrap {
     overflow-x: auto;
     border: 1px solid var(--hairline);
@@ -135,6 +117,34 @@ const { ver = '' } = Astro.props;
     color: #d92d20;
     font-weight: 600;
     background: rgba(217, 45, 32, 0.07);
+  }
+
+  .tv .tv__tab {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-family: var(--font);
+    line-height: 1.4;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+
+  .tv .tv__tab:hover {
+    border-color: var(--accent-border);
+    color: var(--text);
+  }
+
+  .tv .tv__tab[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
   }
 
   .tv .u {
