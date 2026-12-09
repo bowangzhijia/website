@@ -1,0 +1,222 @@
+---
+/**
+ * 篮子成交额看板。
+ *
+ * 目的：一眼看出当天有没有异常放量（配合资金流入判断主力是不是在出货）。
+ * 口径：篮子里所有成分 ETF 当天成交额之和。
+ * 数据：turnover.json（由 scripts/etf-turnover.mjs 生成）。
+ */
+interface Props {
+  ver?: string;
+}
+const { ver = '' } = Astro.props;
+---
+
+<section class="tv" data-turnover data-ver={ver}>
+  <div class="tv__head">
+    <h2 class="tv__h">篮子成交额</h2>
+    <p class="tv__note">当天所有成分 ETF 成交额相加，用来盯异常放量。价格列取该篮子规模最大的那只。</p>
+  </div>
+
+  <div class="tv__tabs" role="tablist" data-tabs></div>
+
+  <div class="tv__wrap">
+    <table class="tv__tb">
+      <thead data-thead></thead>
+      <tbody data-tbody>
+        <tr><td class="tv__empty">加载中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  .tv {
+    margin: 28px 0;
+  }
+
+  .tv__h {
+    margin: 0 0 4px;
+    font-size: 17px;
+  }
+
+  .tv__note {
+    margin: 0 0 12px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .tv__tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .tv__tab {
+    font: inherit;
+    font-size: 12px;
+    padding: 3px 9px;
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tv__tab[aria-pressed='true'] {
+    border-color: var(--accent-border);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+
+  .tv__wrap {
+    overflow-x: auto;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+  }
+
+  .tv__tb {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .tv__tb th,
+  .tv__tb td {
+    padding: 6px 9px;
+    border-bottom: 1px solid var(--hairline);
+    text-align: right;
+  }
+
+  .tv__tb th {
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 11.5px;
+    background: color-mix(in srgb, var(--muted) 6%, transparent);
+    position: sticky;
+    top: 0;
+  }
+
+  .tv__tb th:first-child,
+  .tv__tb td:first-child {
+    text-align: left;
+  }
+
+  .tv__hot {
+    color: #d92d20;
+    font-weight: 600;
+    background: rgba(217, 45, 32, 0.07);
+  }
+
+  .tv__empty {
+    text-align: center !important;
+    color: var(--muted);
+    padding: 22px 0 !important;
+  }
+</style>
+
+<script>
+  interface Payload {
+    dates: string[];
+    groups: {
+      id: string;
+      name: string;
+      lead: { code: string; name: string };
+      turnover: (number | null)[];
+      price: (number | null)[];
+      chg: (number | null)[];
+    }[];
+  }
+
+  const root = document.querySelector('[data-turnover]') as HTMLElement | null;
+  const ver = root?.dataset.ver || String(Date.now());
+
+  if (root) {
+    const thead = root.querySelector('[data-thead]') as HTMLElement;
+    const tbody = root.querySelector('[data-tbody]') as HTMLElement;
+    const tabsEl = root.querySelector('[data-tabs]') as HTMLElement;
+
+    let data: Payload | null = null;
+    let lead = 0; // 价格列展示哪个篮子的代表 ETF
+    const SHOW = 60; // 默认显示最近 60 个交易日
+
+    const fmt = (v: number | null, digits = 1) =>
+      v == null ? '—' : v.toFixed(digits);
+
+    function render() {
+      if (!data) return;
+      const { dates, groups } = data;
+      const n = dates.length;
+      const from = Math.max(0, n - SHOW);
+      const g = groups[lead];
+
+      thead.innerHTML =
+        '<th>日期</th>' +
+        `<th>${g ? g.lead.name : '代表 ETF'}</th>` +
+        '<th>涨跌幅</th>' +
+        groups.map((x) => `<th>${x.name}</th>`).join('');
+
+      const rows: string[] = [];
+      for (let i = n - 1; i >= from; i--) {
+        const price = g?.price[i];
+        const chg = g?.chg[i];
+        const cls = chg == null ? 'dim' : chg > 0 ? 'up' : chg < 0 ? 'down' : 'dim';
+        rows.push(
+          `<tr><td>${dates[i]}</td>` +
+            `<td>${fmt(price, 3)}</td>` +
+            `<td class="${cls}">${chg == null ? '—' : (chg > 0 ? '+' : '') + chg.toFixed(2) + '%'}</td>` +
+            groups
+              .map((x) => {
+                const v = x.turnover[i];
+                // 近 20 日均值的 2 倍以上标出来，方便扫异常放量
+                let hot = false;
+                if (v != null) {
+                  let sum = 0;
+                  let cnt = 0;
+                  for (let k = i - 20; k < i; k++) {
+                    const p = x.turnover[k];
+                    if (p != null) {
+                      sum += p;
+                      cnt++;
+                    }
+                  }
+                  if (cnt >= 5 && v > (sum / cnt) * 2) hot = true;
+                }
+                return `<td class="${hot ? 'tv__hot' : ''}">${fmt(v)}</td>`;
+              })
+              .join('') +
+            '</tr>'
+        );
+      }
+      tbody.innerHTML = rows.join('');
+
+      tabsEl.innerHTML = groups
+        .map(
+          (x, i) =>
+            `<button class="tv__tab" type="button" data-i="${i}" aria-pressed="${i === lead}">${x.name}</button>`
+        )
+        .join('');
+      tabsEl.querySelectorAll<HTMLButtonElement>('[data-i]').forEach((b) => {
+        b.addEventListener('click', () => {
+          lead = Number(b.dataset.i);
+          render();
+        });
+      });
+    }
+
+    (async () => {
+      try {
+        const res = await fetch(`/data/etf-share/turnover.json?v=${encodeURIComponent(ver)}`);
+        if (!res.ok) throw new Error(String(res.status));
+        data = await res.json();
+        render();
+      } catch {
+        tbody.innerHTML = '<tr><td class="tv__empty">数据还没生成</td></tr>';
+      }
+    })();
+  }
+</script>

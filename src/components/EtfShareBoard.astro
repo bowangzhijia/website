@@ -34,6 +34,7 @@ import ShareTable from './ShareTable.astro';
 import FlowChart from './FlowChart.astro';
 import FlowTable from './FlowTable.astro';
 import Hs300ShareTable from './Hs300ShareTable.astro';
+import EtfTurnoverBoard from './EtfTurnoverBoard.astro';
 import RunStatus from './RunStatus.astro';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -220,6 +221,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
           {history && <FlowChart data={history} />}
           <Hs300ShareTable />
           {history && <FlowTable ver={String((history as any).updated || '')} />}
+          <EtfTurnoverBoard ver={String((history as any).updated || '')} />
 
           {baskets.length > 0 && (
             <section class="bk">
