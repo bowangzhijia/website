@@ -141,18 +141,49 @@ const pick = (fromHist: any, fallback: any) =>
   typeof fromHist === 'number' ? fromHist : fallback;
 
 /** 宽基篮子（按指数加总，配置见 src/data/etf-share/baskets.json） */
-const baskets: any[] = (data?.baskets ?? []).map((b: any) => ({
-  ...b,
-  amt: pick(histBasketMap.get(b.id), b.amt),
-}));
+/*
+ * 美股篮子不属于宽基，挪到「行业篮子」那一栏里去。
+ * 数据结构和行业不完全一样（篮子用 s/d/amt，行业用 flow/scale/members.amt+sc），
+ * 这里转成行业的形状，卡片就能复用同一套模板。
+ */
+const usBaskets: any[] = (data?.baskets ?? [])
+  .filter((b: any) => b.id === 'us')
+  .map((b: any) => {
+    const amt = pick(histBasketMap.get(b.id), b.amt);
+    return {
+      id: b.id,
+      name: b.name,
+      n: b.n,
+      flow: amt,
+      scale: b.s,
+      strength: b.s > 0 && amt != null ? (amt / b.s) * 100 : 0,
+      miss: b.miss,
+      members: (b.members || []).map((m: any) => ({
+        c: m.c,
+        n: m.n,
+        amt: m.amt,
+        sc: m.s || 0,
+      })),
+    };
+  });
+
+const baskets: any[] = (data?.baskets ?? [])
+  .filter((b: any) => b.id !== 'us')
+  .map((b: any) => ({
+    ...b,
+    amt: pick(histBasketMap.get(b.id), b.amt),
+  }));
 const basketAmount = baskets.reduce((s: number, b: any) => s + (b.amt || 0), 0);
 
 /** 份额单日变化 ≥11% 的，列出来供人工核对（折算还是大额申赎，看公告才能定） */
 const anomalies: any[] = (data?.anomalies ?? []).slice(0, 30);
-const industries: any[] = (data?.industries ?? []).map((x: any) => ({
-  ...x,
-  flow: pick(histIndMap.get(x.id), x.flow),
-}));
+const industries: any[] = [
+  ...usBaskets,
+  ...(data?.industries ?? []).map((x: any) => ({
+    ...x,
+    flow: pick(histIndMap.get(x.id), x.flow),
+  })),
+];
 const bonds: any[] = (data?.bonds ?? []).map((x: any) => ({
   ...x,
   flow: pick(histBondMap.get(x.id), x.flow),
@@ -273,6 +304,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
                     <summary class="bk__sum">
                       <div class="bk__name">
                         {ind.name}
+                        <span class="bk__date">{mm}-{dd}</span>
                         <span class="bk__n">{ind.n} 只</span>
                       </div>
                       <div class={`bk__v ${ind.flow == null || ind.flow === 0 ? 'dim' : ind.flow > 0 ? 'up' : 'down'}`}>
