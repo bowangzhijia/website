@@ -18,7 +18,16 @@ const { ver = '' } = Astro.props;
     <p class="tv__note">当天所有成分 ETF 成交额相加，用来盯异常放量。价格列取该篮子规模最大的那只。</p>
   </div>
 
-  <div class="tv__tabs" role="tablist" data-tabs></div>
+  <div class="tv__ctrls">
+    <div class="tv__tabs" role="tablist" data-periods>
+      <button class="tv__tab" type="button" data-p="day" aria-pressed="true">日</button>
+      <button class="tv__tab" type="button" data-p="week" aria-pressed="false">周</button>
+      <button class="tv__tab" type="button" data-p="month" aria-pressed="false">月</button>
+      <button class="tv__tab" type="button" data-p="quarter" aria-pressed="false">季</button>
+      <button class="tv__tab" type="button" data-p="year" aria-pressed="false">年</button>
+    </div>
+    <div class="tv__tabs" role="tablist" data-tabs></div>
+  </div>
 
   <div class="tv__wrap">
     <table class="tv__tb">
@@ -44,6 +53,13 @@ const { ver = '' } = Astro.props;
     margin: 0 0 12px;
     font-size: 12.5px;
     color: var(--muted);
+  }
+
+  .tv__ctrls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-bottom: 10px;
   }
 
   .tv__tabs {
@@ -106,16 +122,26 @@ const { ver = '' } = Astro.props;
     text-align: left;
   }
 
-  .tv__hot {
+  .tv__empty {
+    text-align: center !important;
+    color: var(--muted);
+    padding: 22px 0 !important;
+  }
+</style>
+
+<!-- JS 生成的行/表头拿不到 Astro 的作用域属性，这类样式必须放全局 -->
+<style is:global>
+  .tv .tv__hot {
     color: #d92d20;
     font-weight: 600;
     background: rgba(217, 45, 32, 0.07);
   }
 
-  .tv__empty {
-    text-align: center !important;
+  .tv .u {
+    font-size: 10px;
     color: var(--muted);
-    padding: 22px 0 !important;
+    margin-left: 2px;
+    font-weight: 400;
   }
 </style>
 
@@ -142,23 +168,99 @@ const { ver = '' } = Astro.props;
 
     let data: Payload | null = null;
     let lead = 0; // 价格列展示哪个篮子的代表 ETF
+    let period: 'day' | 'week' | 'month' | 'quarter' | 'year' = 'day';
     const SHOW = 60; // 默认显示最近 60 个交易日
 
     const fmt = (v: number | null, digits = 1) =>
       v == null ? '—' : v.toFixed(digits);
 
+    const bucketOf = (d: string): string => {
+      if (period === 'day') return d;
+      if (period === 'week') {
+        const dt = new Date(d + 'T00:00:00Z');
+        const wd = dt.getUTCDay() || 7;
+        dt.setUTCDate(dt.getUTCDate() - wd + 1);
+        return dt.toISOString().slice(0, 10);
+      }
+      if (period === 'month') return d.slice(0, 7);
+      if (period === 'year') return d.slice(0, 4);
+      return `${d.slice(0, 4)} Q${Math.ceil(Number(d.slice(5, 7)) / 3)}`;
+    };
+
+    /** 按周期聚合：成交额求和，价格取期内最后一天，涨跌幅按期初前一日算 */
+    function aggregate() {
+      const { dates, groups } = data!;
+      const keys: string[] = [];
+      const idx = new Map<string, number[]>();
+      dates.forEach((d, i) => {
+        const k = bucketOf(d);
+        if (!idx.has(k)) {
+          idx.set(k, []);
+          keys.push(k);
+        }
+        idx.get(k)!.push(i);
+      });
+
+      const labels = keys;
+      const gs = groups.map((g) => {
+        const turnover = keys.map((k) => {
+          let sum = 0;
+          let hit = 0;
+          for (const i of idx.get(k)!) {
+            const v = g.turnover[i];
+            if (v != null) {
+              sum += v;
+              hit++;
+            }
+          }
+          return hit ? Math.round(sum * 100) / 100 : null;
+        });
+        const price = keys.map((k) => {
+          const arr = idx.get(k)!;
+          for (let j = arr.length - 1; j >= 0; j--) {
+            const v = g.price[arr[j]];
+            if (v != null) return v;
+          }
+          return null;
+        });
+        const chg = price.map((p, j) => {
+          if (p == null) return null;
+          // 期初前一交易日的收盘：往前找上一个非空
+          let base: number | null = null;
+          for (let jj = j - 1; jj >= 0 && base == null; jj--) base = price[jj];
+          if (base == null && period === 'day') {
+            for (let i = idx.get(keys[j])![0] - 1; i >= 0; i--) {
+              const v = g.price[i];
+              if (v != null) {
+                base = v;
+                break;
+              }
+            }
+          }
+          return base ? Math.round(((p - base) / base) * 10000) / 100 : null;
+        });
+        return { ...g, turnover, price, chg };
+      });
+      return { labels, gs };
+    }
+
     function render() {
       if (!data) return;
-      const { dates, groups } = data;
-      const n = dates.length;
+      const { labels, gs } = aggregate();
+      const n = labels.length;
       const from = Math.max(0, n - SHOW);
-      const g = groups[lead];
+      const g = gs[lead];
+
+      const labelOf = (k: string) => {
+        if (period === 'week') return `${k} 周`;
+        return k;
+      };
 
       thead.innerHTML =
         '<th>日期</th>' +
-        `<th>${g ? g.lead.name : '代表 ETF'}</th>` +
+        `<th>${g ? g.lead.name : '代表 ETF'}<span class="u">(元)</span></th>` +
         '<th>涨跌幅</th>' +
-        groups.map((x) => `<th>${x.name}</th>`).join('');
+        gs.map((x) => `<th>${x.name}<span class="u">(亿)</span></th>`).join('');
 
       const rows: string[] = [];
       for (let i = n - 1; i >= from; i--) {
@@ -166,13 +268,12 @@ const { ver = '' } = Astro.props;
         const chg = g?.chg[i];
         const cls = chg == null ? 'dim' : chg > 0 ? 'up' : chg < 0 ? 'down' : 'dim';
         rows.push(
-          `<tr><td>${dates[i]}</td>` +
+          `<tr><td>${labelOf(labels[i])}</td>` +
             `<td>${fmt(price, 3)}</td>` +
             `<td class="${cls}">${chg == null ? '—' : (chg > 0 ? '+' : '') + chg.toFixed(2) + '%'}</td>` +
-            groups
+            gs
               .map((x) => {
                 const v = x.turnover[i];
-                // 近 20 日均值的 2 倍以上标出来，方便扫异常放量
                 let hot = false;
                 if (v != null) {
                   let sum = 0;
@@ -194,7 +295,7 @@ const { ver = '' } = Astro.props;
       }
       tbody.innerHTML = rows.join('');
 
-      tabsEl.innerHTML = groups
+      tabsEl.innerHTML = gs
         .map(
           (x, i) =>
             `<button class="tv__tab" type="button" data-i="${i}" aria-pressed="${i === lead}">${x.name}</button>`
@@ -207,6 +308,18 @@ const { ver = '' } = Astro.props;
         });
       });
     }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-p]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const v = b.dataset.p as typeof period;
+        if (v === period) return;
+        period = v;
+        root.querySelectorAll<HTMLButtonElement>('[data-p]').forEach((x) => {
+          x.setAttribute('aria-pressed', String(x === b));
+        });
+        render();
+      });
+    });
 
     (async () => {
       try {
