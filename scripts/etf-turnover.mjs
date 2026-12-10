@@ -55,6 +55,38 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** 每只 ETF：日期 → { c 收盘, a 成交额(元) } */
 const series = new Map();
 
+/**
+ * 备用源：新浪日线。
+ * 只给成交量（股），成交额用「均价 × 量」估算，均价取 (高+低+收)/3。
+ * 误差通常 1% 以内，看放量够用。
+ */
+async function fetchSina(code) {
+  const sym = /^(5|6|9)/.test(code) ? `sh${code}` : `sz${code}`;
+  const url =
+    'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData' +
+    `?symbol=${sym}&scale=240&ma=no&datalen=1023`;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(url, { headers: UA });
+      const j = await res.json();
+      if (!Array.isArray(j) || !j.length) return null;
+      const m = new Map();
+      for (const r of j) {
+        const c = Number(r.close);
+        const h = Number(r.high);
+        const l = Number(r.low);
+        const v = Number(r.volume);
+        if (!c || !v) continue;
+        m.set(r.day, { c, a: ((h + l + c) / 3) * v });
+      }
+      return m;
+    } catch {
+      await sleep(800 * (attempt + 1));
+    }
+  }
+  return null;
+}
+
 async function fetchOne(code) {
   const market = /^(5|6|9)/.test(code) ? '1' : '0';
   const url =
@@ -83,12 +115,33 @@ async function fetchOne(code) {
 
 let done = 0;
 let fail = 0;
+let sinaCount = 0;
+/** 东财连续失败几次就认定被限流，本轮不再试它，直接走新浪 */
+let emFailStreak = 0;
+let emDead = false;
 for (const code of codes) {
-  const m = await fetchOne(code);
-  if (m) series.set(code, m);
-  else fail++;
+  let m = emDead ? null : await fetchOne(code);
+  let via = 'eastmoney';
+  if (!m && !emDead) {
+    emFailStreak++;
+    if (emFailStreak >= 3) {
+      emDead = true;
+      console.warn('   东财连续失败，本轮改用新浪');
+    }
+  } else if (m) {
+    emFailStreak = 0;
+  }
+  if (!m) {
+    m = await fetchSina(code);
+    via = 'sina';
+  }
+  if (m) {
+    series.set(code, m);
+    if (via === 'sina') sinaCount++;
+  } else fail++;
   done++;
-  if (done % 20 === 0) console.log(`   ${done}/${codes.length}（失败 ${fail}）`);
+  if (done % 20 === 0)
+    console.log(`   ${done}/${codes.length}（东财失败转新浪 ${sinaCount}，全失败 ${fail}）`);
   await sleep(500); // 太快会被东财限流，200 只大约 2 分钟
 }
 
