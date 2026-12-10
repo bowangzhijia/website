@@ -147,6 +147,12 @@ const { ver = '' } = Astro.props;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
   }
 
+  .tv .tv__part {
+    color: var(--muted);
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+
   .tv .u {
     font-size: 10px;
     color: var(--muted);
@@ -163,6 +169,8 @@ const { ver = '' } = Astro.props;
       name: string;
       lead: { code: string; name: string };
       turnover: (number | null)[];
+      hit?: number[];
+      total?: number;
       price: (number | null)[];
       chg: (number | null)[];
     }[];
@@ -249,7 +257,12 @@ const { ver = '' } = Astro.props;
           }
           return base ? Math.round(((p - base) / base) * 10000) / 100 : null;
         });
-        return { ...g, turnover, price, chg };
+        const hit = keys.map((k) => {
+          let m = 0;
+          for (const i of idx.get(k)!) m = Math.max(m, g.hit?.[i] ?? 0);
+          return m;
+        });
+        return { ...g, turnover, price, chg, hit };
       });
       return { labels, gs };
     }
@@ -270,7 +283,7 @@ const { ver = '' } = Astro.props;
         '<th>日期</th>' +
         `<th>${g ? g.lead.name : '代表 ETF'}<span class="u">(元)</span></th>` +
         '<th>涨跌幅</th>' +
-        gs.map((x) => `<th>${x.name}<span class="u">(亿)</span></th>`).join('');
+        gs.map((x) => `<th>${x.name}<span class="u">(亿元)</span></th>`).join('');
 
       const rows: string[] = [];
       for (let i = n - 1; i >= from; i--) {
@@ -297,7 +310,13 @@ const { ver = '' } = Astro.props;
                   }
                   if (cnt >= 5 && v > (sum / cnt) * 2) hot = true;
                 }
-                return `<td class="${hot ? 'tv__hot' : ''}">${fmt(v)}</td>`;
+                const h = x.hit?.[i];
+                const partial = h != null && x.total ? h / x.total < 0.8 : false;
+                const title =
+                  h != null && x.total ? ` title="抓到 ${h}/${x.total} 只"` : '';
+                return `<td class="${hot ? 'tv__hot' : ''}${partial ? ' tv__part' : ''}"${title}>${fmt(
+                  v
+                )}</td>`;
               })
               .join('') +
             '</tr>'

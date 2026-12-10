@@ -2312,10 +2312,23 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
    * 300 指数 2005 年才有，前面那些日期补 null，前端跳过即可。
    */
   const k300Map = new Map(sh300.filter((x) => !x.empty).map((x) => [x.d, x]));
-  const kline300Arr = klineDates.map((d) => {
-    const b = k300Map.get(d);
-    return b ? [b.o, b.c, b.h, b.l] : null;
-  });
+  /*
+   * 抓不到沪深300 时必须沿用上次存的，不能写成一堆 null。
+   * 踩过的坑：某次 300 抓取失败，这里全填 null，页面上「沪深300 指数」和涨跌幅
+   * 整列变成「—」，看起来像功能坏了。
+   */
+  let kline300Arr;
+  if (k300Map.size > 0) {
+    kline300Arr = klineDates.map((d) => {
+      const b = k300Map.get(d);
+      return b ? [b.o, b.c, b.h, b.l] : null;
+    });
+  } else if (Array.isArray(old?.kline300) && old.kline300.length) {
+    console.warn('   沪深300 K 线没抓到，沿用上次的');
+    kline300Arr = old.kline300;
+  } else {
+    kline300Arr = klineDates.map(() => null);
+  }
 
   /*
    * 裁掉末尾「有日期但没有数据」的那几天。

@@ -89,7 +89,7 @@ for (const code of codes) {
   else fail++;
   done++;
   if (done % 20 === 0) console.log(`   ${done}/${codes.length}（失败 ${fail}）`);
-  await sleep(250);
+  await sleep(500); // 太快会被东财限流，200 只大约 2 分钟
 }
 
 // 时间轴 = 所有成分出现过的日期并集（升序）
@@ -104,6 +104,7 @@ const out = groups.map((g) => {
   const lead = [...g.codes].sort((a, b) => (scaleOf.get(b) || 0) - (scaleOf.get(a) || 0))[0];
   const leadSeries = series.get(lead);
 
+  const hitArr = [];
   const turnover = dates.map((d) => {
     let sum = 0;
     let hit = 0;
@@ -114,6 +115,7 @@ const out = groups.map((g) => {
         hit++;
       }
     }
+    hitArr.push(hit);
     return hit ? round(sum / 1e8) : null; // 亿元
   });
 
@@ -136,6 +138,8 @@ const out = groups.map((g) => {
     name: g.name,
     lead: { code: lead, name: (latest.rows || []).find((r) => r.c === lead)?.n || lead },
     turnover,
+    hit: hitArr,
+    total: g.codes.length,
     price,
     chg,
   };
