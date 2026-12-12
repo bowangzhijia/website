@@ -75,6 +75,50 @@ for (const code of need) {
 if (fetched) writeFileSync(PX_FILE, JSON.stringify(pxStore));
 console.log(`价格就绪：${Object.keys(pxStore).length} 只（本次新拉 ${fetched}）`);
 
+/* ---------- 1.5 净值（净申赎的成交基准，不能用收盘价） ---------- */
+const NAV_FILE = join(D, 'nav-history.json');
+let navStore = existsSync(NAV_FILE) ? JSON.parse(readFileSync(NAV_FILE, 'utf8')) : {};
+
+async function fetchNav(code) {
+  const url = `https://fund.eastmoney.com/pingzhongdata/${code}.js`;
+  for (let a = 0; a < 3; a++) {
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': UA, Referer: `https://fund.eastmoney.com/${code}.html` },
+        signal: AbortSignal.timeout(25000),
+      });
+      const text = await res.text();
+      const m = text.match(/Data_netWorthTrend\s*=\s*(\[[\s\S]*?\]);/);
+      if (!m) return null;
+      const arr = JSON.parse(m[1]);
+      const o = {};
+      for (const r of arr) {
+        const d = new Date(r.x + 8 * 3600e3).toISOString().slice(0, 10);
+        if (r.y > 0) o[d] = r.y;
+      }
+      return Object.keys(o).length ? o : null;
+    } catch {
+      await sleep(800 * (a + 1));
+    }
+  }
+  return null;
+}
+
+const needNav = codes.filter((c) => !navStore[c]);
+if (needNav.length) console.log(`拉净值：需要 ${needNav.length} 只`);
+let navGot = 0;
+for (const code of needNav) {
+  const n = await fetchNav(code);
+  if (n) {
+    navStore[code] = n;
+    navGot++;
+  }
+  await sleep(150);
+  if (navGot % 25 === 0 && navGot) console.log(`   净值 ${navGot}/${needNav.length}`);
+}
+if (navGot) writeFileSync(NAV_FILE, JSON.stringify(navStore));
+console.log(`净值就绪：${Object.keys(navStore).length} 只（本次新拉 ${navGot}）`);
+
 /* ---------- 2. 份额 ---------- */
 const shardDir = join(D, 'hist-shares');
 const shardFiles = existsSync(shardDir)
@@ -149,7 +193,8 @@ for (let i = 1; i < allDates.length; i++) {
       const s2 = cur[c];
       if (!s1 || !s2) continue;
       if (splitSet.has(`${d2}|${c}`)) continue;
-      const p = pxStore[c]?.[d2] ?? pxStore[c]?.[d1];
+      // 申赎按当日净值成交；净值缺失才退回收盘价（会带一点折溢价误差）
+      const p = navStore[c]?.[d2] ?? navStore[c]?.[d1] ?? pxStore[c]?.[d2] ?? pxStore[c]?.[d1];
       if (!p) continue;
       amt += (s2 - s1) * p;
     }
@@ -196,13 +241,18 @@ if (WRITE) {
   for (const b of hist.baskets || []) {
     const rec = recomputed.get(b.id);
     if (!rec) continue;
+    /*
+     * 只补「明显坏掉的格子」：原值为空，或绝对值超过该篮子中位数 20 倍且 >200 亿。
+     * 主流程本来就按净值算，正常格子不要动——全量覆盖会把我这套更粗暴的
+     * 折算跳过规则（>25% 就跳过）带进历史，反而改坏真实数据。
+     */
     const abs = (b.flow || []).filter((v) => v != null).map((v) => Math.abs(v)).sort((x, y) => x - y);
     const med = abs[Math.floor(abs.length / 2)] || 1;
     const limit = Math.max(med * 20, 200);
     b.flow = (b.flow || []).map((v, i) => {
       const nv = rec.get(flowDates[i]);
-      const bad = v == null || Math.abs(v) > limit;
-      if (bad && nv != null) {
+      if (nv == null) return v;
+      if (v == null || Math.abs(v) > limit) {
         n++;
         fixed.push([flowDates[i], b.name, v, nv]);
         return nv;

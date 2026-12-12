@@ -19,3 +19,7 @@ panel.png
 .dev-server.txt
 .deep-run.txt
 scripts/.nav-cache/
+
+# 抓取缓存（体积大，不进仓库）
+src/data/etf-share/nav-history.json
+src/data/etf-share/price-history.json
