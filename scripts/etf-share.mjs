@@ -2345,6 +2345,28 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
     for (const k of Object.keys(flows)) flows[k].pop();
   }
 
+  /*
+   * 剔除离谱的净流入。
+   *
+   * 踩过的坑：2024-09-20 沪深300 被算成 -1834 亿——那天交易所给的某只大 ETF
+   * 份额明显不对（少了一大截），单只就能把整个篮子带偏。
+   * 这里用中位数的 50 倍且绝对值 > 300 亿做阈值，正常放量日（百亿级）不会被误杀。
+   */
+  let outlier = 0;
+  for (const k of Object.keys(flows)) {
+    const arr = flows[k];
+    const abs = arr.filter((v) => v != null).map((v) => Math.abs(v)).sort((a, b) => a - b);
+    const med = abs[Math.floor(abs.length / 2)] || 1;
+    flows[k] = arr.map((v) => {
+      if (v != null && Math.abs(v) > Math.max(med * 50, 300)) {
+        outlier++;
+        return null;
+      }
+      return v;
+    });
+  }
+  if (outlier) console.warn(`   剔除 ${outlier} 个异常净流入值（份额源出错导致）`);
+
   // 份额数据落在全历史时间轴的哪个位置（前面那段柱子是空的）
   let flowStart = klineDates.findIndex((d) => d >= dates[0]);
   if (flowStart < 0) flowStart = 0;
