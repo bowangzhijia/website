@@ -1969,6 +1969,38 @@ function inAnnWindow(code, d) {
   return w.some(([a, b]) => d >= a && d <= b);
 }
 
+
+/*
+ * 净值表：净申赎必须按当日净值算（申赎按净值成交），收盘价只是估算。
+ * fetchNav 一次能给一只 ETF 的全部历史，所以拉一遍就能覆盖所有日期。
+ * 缓存写 nav-history.json（体积大，不进仓库）。
+ */
+let NAV_MAP = null;
+async function ensureNavMap(codes) {
+  if (NAV_MAP) return NAV_MAP;
+  const p = join(DATA_DIR, 'nav-history.json');
+  NAV_MAP = new Map();
+  if (existsSync(p)) {
+    try {
+      const j = JSON.parse(readFileSync(p, 'utf8'));
+      for (const [c, m] of Object.entries(j)) NAV_MAP.set(c, new Map(Object.entries(m)));
+    } catch {}
+  }
+  const missing = codes.filter((c) => !NAV_MAP.has(c));
+  if (missing.length) {
+    console.log(`   补抓 ${missing.length} 只净值…`);
+    for (const c of missing) {
+      const m = await fetchNav(c);
+      if (m.size) NAV_MAP.set(c, m);
+      await sleep(120);
+    }
+    const out = {};
+    for (const [c, m] of NAV_MAP) out[c] = Object.fromEntries(m);
+    writeFileSync(p, JSON.stringify(out));
+  }
+  return NAV_MAP;
+}
+
 function flowOfDay(set, cur, prev) {
   if (!prev || !cur) return 0;
   const pm = new Map(prev.items.map((x) => [x.code, x]));
@@ -1979,7 +2011,8 @@ function flowOfDay(set, cur, prev) {
     if (!p || !p.share) continue;
     // 公告确认这天在折算，份额变化不是申赎
     if (cur.date && inAnnWindow(it.code, cur.date)) continue;
-    amt += (it.share - p.share) * (it.close || p.close || 0);
+    const nav = NAV_MAP?.get(it.code)?.get(cur.date);
+    amt += (it.share - p.share) * (nav || it.close || p.close || 0);
   }
   return Math.round(amt / 1e6) / 100;
 }
@@ -2288,6 +2321,9 @@ async function buildHistory(deepBars = 0, fromDate = null, toDate = null, skipKl
     const refSnap = loadSnapshot(listSnapshots()[listSnapshots().length - 1]);
     if (refSnap) industrySets = computeIndustrySets(refSnap);
   }
+  // 净申赎按当日净值算，先把净值表准备好（快照路径直接用它）
+  await ensureNavMap([...new Set(loadBaskets().flatMap((b) => b.codes))]);
+
   const got =
     deepBars > 1 || fromDate
       ? await flowsFromExchange(deepBars, fromDate, toDate, industrySets)
