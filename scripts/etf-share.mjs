@@ -1935,6 +1935,40 @@ async function fetchSzseHistory(code, start, end) {
 }
 
 /** 篮子逐日净流入 = Σ(份额变化 × 当日价)，单位亿元 */
+
+/*
+ * 折算窗口：以基金公告为准。
+ * 公告说「份额折算/合并/拆分」，前后若干天的份额变化就不是申赎，必须跳过。
+ * 只看数据猜（份额跳 >25%）会误判，公告是唯一可靠依据。
+ */
+let ANN_WIN = null;
+function loadAnnWindows() {
+  if (ANN_WIN) return ANN_WIN;
+  ANN_WIN = new Map();
+  const p = join(DATA_DIR, 'ann-splits.json');
+  if (!existsSync(p)) return ANN_WIN;
+  try {
+    const j = JSON.parse(readFileSync(p, 'utf8'));
+    for (const [code, list] of Object.entries(j.codes || {})) {
+      const win = [];
+      for (const a of list) {
+        const t = Date.parse(a.d + 'T00:00:00Z');
+        // 实施公告通常提前几天发，结果公告在折算后几天出，两边都盖住
+        win.push([new Date(t - 12 * 86400e3).toISOString().slice(0, 10), new Date(t + 6 * 86400e3).toISOString().slice(0, 10)]);
+      }
+      ANN_WIN.set(code, win);
+    }
+  } catch {}
+  return ANN_WIN;
+}
+
+/** 这只 ETF 在这天是不是落在折算窗口里 */
+function inAnnWindow(code, d) {
+  const w = loadAnnWindows().get(code);
+  if (!w) return false;
+  return w.some(([a, b]) => d >= a && d <= b);
+}
+
 function flowOfDay(set, cur, prev) {
   if (!prev || !cur) return 0;
   const pm = new Map(prev.items.map((x) => [x.code, x]));
@@ -1943,6 +1977,8 @@ function flowOfDay(set, cur, prev) {
     if (!set.has(it.code)) continue;
     const p = pm.get(it.code);
     if (!p || !p.share) continue;
+    // 公告确认这天在折算，份额变化不是申赎
+    if (cur.date && inAnnWindow(it.code, cur.date)) continue;
     amt += (it.share - p.share) * (it.close || p.close || 0);
   }
   return Math.round(amt / 1e6) / 100;
@@ -2133,6 +2169,13 @@ async function flowsFromExchange(bars, fromDate, toDate, industrySets = null) {
   const badByCode = new Map();
   for (const code of inBasket) {
     badByCode.set(code, splitWindow(px.get(code) || new Map(), shares.get(code) || new Map(), dates));
+  }
+  // 公告确认的折算窗口也并进来，和价格判定的折算一起去掉
+  for (const code of inBasket) {
+    const w = loadAnnWindows().get(code);
+    if (!w) continue;
+    const set = badByCode.get(code);
+    for (const d of dates) if (inAnnWindow(code, d)) set.add(d);
   }
   const splitCodes = [...badByCode].filter(([, s]) => s.size > 0).map(([c]) => c);
   if (splitCodes.length) console.log(`   ⚠ 检测到份额折算：${splitCodes.join(', ')}`);
@@ -2588,6 +2631,25 @@ async function main() {
     if (args.article) generateArticle(today);
     await buildHistory();
     return;
+  }
+
+  /*
+   * 先更新公告（折算/合并/拆分），再算资金流。
+   * 折算会让份额突变，必须按公告跳过，不然会把折算当成巨额申赎。
+   * 一天只跑一次（公告一天更新一批），增量只翻前几页。
+   */
+  try {
+    const annPath = join(DATA_DIR, 'ann-splits.json');
+    const stale =
+      !existsSync(annPath) ||
+      Date.now() - Date.parse(JSON.parse(readFileSync(annPath, 'utf8')).updated || 0) > 12 * 3600e3;
+    if (args.refresh && stale) {
+      console.log('先同步折算公告…');
+      execSync('node scripts/ann-splits.mjs', { cwd: ROOT, stdio: 'inherit' });
+      ANN_WIN = null; // 重新加载
+    }
+  } catch (e) {
+    console.warn('公告同步失败，继续用上次的', e.message);
   }
 
   /*
