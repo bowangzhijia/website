@@ -55,6 +55,19 @@ jobs:
       - name: 拉取代码
         uses: actions/checkout@v4
 
+      # 净值/收盘价缓存：322 只基金的全历史，约 6MB。
+      # 不提交进仓库（每天变，会把 git 历史撑大），用 Actions 缓存传递。
+      # key 必须每次唯一，否则缓存不可变；restore-keys 前缀命中上一次。
+      - name: 恢复净值缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/data/etf-share/nav-history.json
+            src/data/etf-share/price-history.json
+          key: etf-nav-${{ github.run_id }}
+          restore-keys: |
+            etf-nav-
+
       - name: 安装 Node
         uses: actions/setup-node@v4
         with:
