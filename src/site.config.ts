@@ -79,6 +79,14 @@ export const COLUMNS: Column[] = [
     color: ['#e0533d', '#ff8a70'],
     kind: 'feed',
   },
+  {
+    id: 'kepu',
+    name: '科普',
+    tagline: '概念解读',
+    desc: '把财经和 ETF 里的专业名词讲清楚，文章里出现的术语都能点进来查。',
+    color: ['#2f6f4e', '#5aa87c'],
+    kind: 'feed',
+  },
   // ─── 大佬发言（暂时停用，2026-11-02）────────────────────────────
   // 栏目、抓取脚本 scripts/x-quotes.mjs、自动任务 .github/workflows/x-quotes.yml
   // 都已经写好了，只卡在「取数」这一步：X 的免费接口只对住宅 IP 放行，

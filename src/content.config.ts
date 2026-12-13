@@ -35,4 +35,27 @@ const posts = defineCollection({
   }),
 });
 
-export const collections = { posts };
+
+/**
+ * 概念库（科普栏目）
+ *
+ * 每个概念一个文件，文件名就是网址：src/content/concepts/zhe-jia-yi-jia.md
+ *   → /kepu/zhe-jia-yi-jia/
+ *
+ * aliases 用来做文章内自动链接：正文里第一次出现这些词，自动链到概念页。
+ */
+const concepts = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/concepts' }),
+  schema: z.object({
+    /** 概念名 */
+    term: z.string(),
+    /** 别名，正文里出现任意一个都会链过来 */
+    aliases: z.array(z.string()).default([]),
+    /** 分组：基本概念 / 资金面 / 交易机制 / 特殊事件 … */
+    category: z.string().default('基本概念'),
+    /** 一句话定义，列表页展示 */
+    oneLiner: z.string(),
+  }),
+});
+
+export const collections = { posts, concepts };

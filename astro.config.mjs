@@ -1,6 +1,7 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 import { SITE } from './src/site.config.ts';
+import conceptLinks from './plugins/remark-concept-links.mjs';
 
 export default defineConfig({
   site: SITE.url,
@@ -31,6 +32,8 @@ export default defineConfig({
     defaultStrategy: 'viewport',
   },
   markdown: {
+    // 正文里第一次出现的专业术语，自动链到 /kepu/<slug>/
+    remarkPlugins: [conceptLinks],
     shikiConfig: { theme: 'github-dark' },
   },
   // 允许通过 Cloudflare 临时隧道（*.trycloudflare.com）访问本地开发/预览服务器，

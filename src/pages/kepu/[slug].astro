@@ -1,0 +1,117 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getCollection, render } from 'astro:content';
+
+export async function getStaticPaths() {
+  const all = await getCollection('concepts');
+  return all.map((c) => ({
+    params: { slug: c.id },
+    props: { concept: c },
+  }));
+}
+
+const { concept } = Astro.props;
+const { Content } = await render(concept);
+
+/** 相关概念：同分类的其他词 */
+const all = await getCollection('concepts');
+const related = all
+  .filter((c) => c.id !== concept.id && c.data.category === concept.data.category)
+  .slice(0, 6);
+---
+
+<BaseLayout title={`${concept.data.term} · 科普`} description={concept.data.oneLiner} type="article">
+  <main class="one">
+    <nav class="one__nav"><a href="/kepu/">← 概念解读</a></nav>
+
+    <h1 class="one__term">{concept.data.term}</h1>
+    <p class="one__cat">{concept.data.category}</p>
+
+    <article class="one__body">
+      <Content />
+    </article>
+
+    {
+      related.length > 0 && (
+        <aside class="one__rel">
+          <h2>相关概念</h2>
+          <ul>
+            {related.map((r) => (
+              <li>
+                <a href={`/kepu/${r.id}/`}>{r.data.term}</a>
+                <span>{r.data.oneLiner}</span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )
+    }
+  </main>
+</BaseLayout>
+
+<style>
+  .one {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 28px 20px 80px;
+  }
+
+  .one__nav a {
+    font-size: 13px;
+    color: var(--muted);
+    text-decoration: none;
+  }
+
+  .one__term {
+    font-size: 27px;
+    margin: 14px 0 4px;
+  }
+
+  .one__cat {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 0 0 22px;
+  }
+
+  .one__body :global(p) {
+    line-height: 1.85;
+    margin: 0 0 14px;
+    font-size: 14.5px;
+  }
+
+  .one__rel {
+    margin-top: 40px;
+    padding-top: 18px;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .one__rel h2 {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 0 0 10px;
+  }
+
+  .one__rel ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .one__rel li {
+    padding: 7px 0;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 13.5px;
+  }
+
+  .one__rel a {
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--accent);
+  }
+
+  .one__rel span {
+    color: var(--muted);
+    margin-left: 8px;
+    font-size: 12.5px;
+  }
+</style>

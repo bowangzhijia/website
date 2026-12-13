@@ -1,0 +1,133 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getCollection } from 'astro:content';
+
+const all = await getCollection('concepts');
+const list = all
+  .map((c) => ({
+    slug: c.id,
+    term: c.data.term,
+    aliases: c.data.aliases,
+    category: c.data.category,
+    oneLiner: c.data.oneLiner,
+  }))
+  .sort((a, b) => a.term.localeCompare(b.term, 'zh'));
+
+/** 按分类分组，分类顺序按出现次数多的在前 */
+const order = ['基本概念', '资金面', '交易机制', '产品能力', '特殊事件', '盘中估值'];
+const groups = new Map<string, typeof list>();
+for (const it of list) {
+  if (!groups.has(it.category)) groups.set(it.category, []);
+  groups.get(it.category)!.push(it);
+}
+const cats = [...groups.keys()].sort((a, b) => {
+  const ia = order.indexOf(a);
+  const ib = order.indexOf(b);
+  return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+});
+---
+
+<BaseLayout title="科普 · 概念解读" description="ETF 与财经里的专业名词，一句话讲清楚。">
+  <main class="kp">
+    <header class="kp__head">
+      <h1>概念解读</h1>
+      <p class="kp__sub">
+        共 {list.length} 个概念。文章里出现这些术语时，会自动链到这里的对应页。
+      </p>
+    </header>
+
+    {
+      cats.map((cat) => (
+        <section class="kp__sec">
+          <h2 class="kp__cat">{cat}</h2>
+          <ul class="kp__list">
+            {groups.get(cat)!.map((it) => (
+              <li>
+                <a class="kp__item" href={`/kepu/${it.slug}/`}>
+                  <span class="kp__term">{it.term}</span>
+                  <span class="kp__one">{it.oneLiner}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </main>
+</BaseLayout>
+
+<style>
+  .kp {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 32px 20px 80px;
+  }
+
+  .kp__head h1 {
+    font-size: 26px;
+    margin: 0 0 8px;
+  }
+
+  .kp__sub {
+    color: var(--muted);
+    font-size: 13.5px;
+    margin: 0 0 28px;
+  }
+
+  .kp__sec {
+    margin-bottom: 28px;
+  }
+
+  .kp__cat {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    margin: 0 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .kp__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .kp__item {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--hairline);
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .kp__item:hover .kp__term {
+    color: var(--accent);
+  }
+
+  .kp__term {
+    flex: 0 0 96px;
+    font-weight: 600;
+    font-size: 14.5px;
+  }
+
+  .kp__one {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  @media (max-width: 560px) {
+    .kp__item {
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .kp__term {
+      flex: none;
+    }
+  }
+</style>
