@@ -86,7 +86,9 @@ function scanFile(path) {
 
 const arg = process.argv[2];
 const files = arg
-  ? [arg]
+  ? (existsSync(arg) && !arg.endsWith('.md')
+      ? readdirSync(arg).filter((f) => f.endsWith('.md')).map((f) => join(arg, f))
+      : [arg])
   : readdirSync(POST_DIR)
       .filter((f) => f.endsWith('.md') && !f.startsWith('_'))
       .map((f) => join(POST_DIR, f));
@@ -101,7 +103,8 @@ for (const f of files) {
   }
   const { hits, gaps, len } = scanFile(f);
   scanned++;
-  if (arg) {
+  const single = arg && arg.endsWith('.md');
+  if (single) {
     console.log(`\n📄 ${basename(f)}（${len} 字）`);
     console.log(
       hits.length
@@ -117,7 +120,7 @@ for (const f of files) {
   for (const g of gaps) gapTotal.set(g.word, (gapTotal.get(g.word) || 0) + g.n);
 }
 
-if (!arg) {
+if (!arg || !arg.endsWith('.md')) {
   const top = [...gapTotal.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30);
   console.log(`\n扫描 ${scanned} 篇文章，概念库 ${lib.length} 个`);
   console.log('\n全站最该补的概念（出现次数）：');
