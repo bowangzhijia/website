@@ -2,7 +2,7 @@
 title: "拿茅台当靶子，把十一个脑子过一遍（含我自己）"
 summary: "巴菲特、芒格、段永平、张磊、林奇、林园、利弗莫尔，再加费雪、索罗斯、温斯坦和我自己，十一套打法撞同一只票，分歧比结论有意思"
 date: 2026-12-13
-column: redian
+column: dashi
 sectors: [consumer]
 ---
 

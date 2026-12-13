@@ -80,6 +80,14 @@ export const COLUMNS: Column[] = [
     kind: 'feed',
   },
   {
+    id: 'dashi',
+    name: '大师观点',
+    tagline: '用大佬的框架看公司',
+    desc: '把巴菲特、芒格、段永平这些人的思考方式拆开，拿同一家公司挨个过一遍。不是他们的原话，是照他们的方法推的。',
+    color: ['#6b4ee6', '#9b7bff'],
+    kind: 'feed',
+  },
+  {
     id: 'kepu',
     name: '科普',
     tagline: '概念解读',
