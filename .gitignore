@@ -27,3 +27,6 @@ src/data/etf-share/price-history.json
 
 # 新闻草稿（本地预览，不发布）
 _draft/
+
+# 本地预览用的临时文章（不发布）
+src/content/posts/_preview*.md
