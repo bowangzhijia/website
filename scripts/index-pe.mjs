@@ -47,6 +47,8 @@ const pct = (sorted, v) => (sorted.length ? (sorted.filter((x) => x <= v).length
 const round = (v, n = 1) => (v == null ? null : Math.round(v * 10 ** n) / 10 ** n);
 
 const out = { updated: new Date().toISOString(), items: [] };
+/** 每条指数完整日线序列：{ id: [[日期, PE], ...] }，供页面做 日/周/月/季/年 汇总 */
+const histSeries = {};
 
 /** 创业板指不在中证官网，自己算：Σ成分股总市值 ÷ Σ成分股净利润(TTM) */
 async function computeCyb() {
@@ -151,6 +153,7 @@ for (const m of MAP) {
     pctAll: round(pct(allVals, last.pe)),
     note: '',
   };
+  histSeries[m.id] = list.map((x) => [x.d.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3'), x.pe]);
   if (m.id === 'kc50' || m.id === 'cyb') item.highVol = true;
   out.items.push(item);
   console.log(`${m.name.padEnd(6)} PE ${item.pe}  ${item.date}  近5年分位 ${item.pct5y}%  全历史分位 ${item.pctAll}%`);
@@ -158,16 +161,13 @@ for (const m of MAP) {
 
 writeFileSync(OUT, JSON.stringify(out, null, 1));
 
-// 每日存档创业板指自算 PE（供以后算自己的分位）
+// 把完整日线 PE 序列写进 pe-history.json（页面按 日/周/月/季/年 聚合）
 try {
   const hp = join(ROOT, 'src', 'data', 'etf-share', 'pe-history.json');
-  const hist = existsSync(hp) ? JSON.parse(readFileSync(hp, 'utf8')) : {};
-  const cyb = out.items.find((x) => x.id === 'cyb');
-  if (cyb && cyb.pe != null) {
-    hist[cyb.date] = cyb.pe;
-    writeFileSync(hp, JSON.stringify(hist, null, 1));
-    copyFileSync(hp, join(ROOT, 'public', 'data', 'etf-share', 'pe-history.json'));
-  }
+  const payload = { updated: new Date().toISOString(), series: histSeries };
+  writeFileSync(hp, JSON.stringify(payload));
+  mkdirSync(dirname(join(ROOT, 'public', 'data', 'etf-share', 'pe-history.json')), { recursive: true });
+  copyFileSync(hp, join(ROOT, 'public', 'data', 'etf-share', 'pe-history.json'));
 } catch {}
 mkdirSync(dirname(PUB), { recursive: true });
 copyFileSync(OUT, PUB);
