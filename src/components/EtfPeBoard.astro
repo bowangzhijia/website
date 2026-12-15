@@ -45,11 +45,11 @@ const date = peJson.updated ? peJson.updated.slice(0, 10) : '';
             </td>
             <td class="num pe__val">{x.pe.toFixed(2)}</td>
             <td class="num">
-              <span class={`pe__pct pe__pct--${tone(x.pct5y)}`}>{x.pct5y?.toFixed(0)}%</span>
+              <span class={`pe__pct pe__pct--${tone(x.pct5y)}`}>{x.pct5y == null ? '—' : `${x.pct5y.toFixed(0)}%`}</span>
               <span class="pe__tag">{label(x.pct5y)}</span>
             </td>
             <td class="num">
-              <span class={`pe__pct pe__pct--${tone(x.pctAll)}`}>{x.pctAll?.toFixed(0)}%</span>
+              <span class={`pe__pct pe__pct--${tone(x.pctAll)}`}>{x.pctAll == null ? '—' : `${x.pctAll.toFixed(0)}%`}</span>
             </td>
           </tr>
         ))}

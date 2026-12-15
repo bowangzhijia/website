@@ -10,7 +10,7 @@
  * 命令：node scripts/index-pe.mjs
  */
 
-import { writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,9 +48,71 @@ const round = (v, n = 1) => (v == null ? null : Math.round(v * 10 ** n) / 10 ** 
 
 const out = { updated: new Date().toISOString(), items: [] };
 
+/** 创业板指不在中证官网，自己算：Σ成分股总市值 ÷ Σ成分股净利润(TTM) */
+async function computeCyb() {
+  const key =
+    process.env.HITHINK_FINANCE_API_KEY ||
+    (existsSync(join(ROOT, '.env.local'))
+      ? (readFileSync(join(ROOT, '.env.local'), 'utf8').match(/HITHINK_FINANCE_API_KEY\s*=\s*(.+)/)?.[1] || '').trim()
+      : '');
+  if (!key) return null;
+  try {
+    const r = await fetch('https://fuyao.aicubes.cn/api/a-share-index/constituents/ths-stock-list?thscode=399006.SZ', {
+      headers: { 'X-api-key': key },
+    });
+    const j = await r.json();
+    const codes = (j.data?.item || []).map((x) => x.thscode);
+    if (!codes.length) return null;
+    let cap = 0;
+    let np = 0;
+    for (let i = 0; i < codes.length; i += 50) {
+      const secids = codes
+        .slice(i, i + 50)
+        .map((c) => {
+          const [t, ex] = c.split('.');
+          return (ex === 'SH' ? '1.' : '0.') + t;
+        })
+        .join(',');
+      const q = await fetch(
+        `https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&fields=f12,f20,f115&secids=${secids}`,
+        { headers: { 'User-Agent': 'Mozilla/5.0' } }
+      );
+      const qj = await q.json();
+      for (const row of qj.data?.diff || []) {
+        const c = Number(row.f20);
+        const pe = Number(row.f115);
+        if (!c || !pe || !isFinite(pe)) continue;
+        cap += c;
+        np += c / pe;
+      }
+      await sleep(150);
+    }
+    if (!cap || !np) return null;
+    return { pe: round(cap / np, 2), n: codes.length };
+  } catch {
+    return null;
+  }
+}
+
 for (const m of MAP) {
   if (m.id === 'cyb') {
-    out.items.push({ id: m.id, name: m.name, code: m.code, pe: null, date: null, pct5y: null, pctAll: null, note: '深证指数公司口径，中证官网无数据' });
+    const c = await computeCyb();
+    if (c) {
+      const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+      out.items.push({
+        id: m.id,
+        name: m.name,
+        code: m.code,
+        pe: c.pe,
+        date: today,
+        pct5y: null,
+        pctAll: null,
+        note: 'PE 为成分股加总自算（Σ总市值 ÷ Σ净利润TTM）',
+      });
+      console.log(`${m.name.padEnd(6)} PE ${c.pe}  自算（${c.n} 只成分）`);
+    } else {
+      out.items.push({ id: m.id, name: m.name, code: m.code, pe: null, date: null, pct5y: null, pctAll: null, note: '自算失败，需同花顺 API Key' });
+    }
     continue;
   }
   const list = await fetchPe(m.code);
