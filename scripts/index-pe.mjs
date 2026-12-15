@@ -88,7 +88,18 @@ async function computeCyb() {
       await sleep(150);
     }
     if (!cap || !np) return null;
-    return { pe: round(cap / np, 2), n: codes.length };
+    let pct5y = null;
+    try {
+      const now = Date.now();
+      const ir = await fetch(
+        `https://fuyao.aicubes.cn/api/fund/performance/indicators-historical?thscode=159915.SZ&start=${now - 10 * 864e5}&end=${now}`,
+        { headers: { 'X-api-key': key } }
+      );
+      const ij = await ir.json();
+      const arr = (ij.data?.item || []).filter((x) => x.track_index_pe_ttm_five_year_percentile != null);
+      if (arr.length) pct5y = round(arr[arr.length - 1].track_index_pe_ttm_five_year_percentile, 1);
+    } catch {}
+    return { pe: round(cap / np, 2), n: codes.length, pct5y };
   } catch {
     return null;
   }
@@ -105,9 +116,9 @@ for (const m of MAP) {
         code: m.code,
         pe: c.pe,
         date: today,
-        pct5y: null,
+        pct5y: c.pct5y,
         pctAll: null,
-        note: 'PE 为成分股加总自算（Σ总市值 ÷ Σ净利润TTM）',
+        note: 'PE 为成分股加总自算（Σ总市值 ÷ Σ净利润TTM）；分位取同花顺 5 年口径',
       });
       console.log(`${m.name.padEnd(6)} PE ${c.pe}  自算（${c.n} 只成分）`);
     } else {
@@ -146,6 +157,18 @@ for (const m of MAP) {
 }
 
 writeFileSync(OUT, JSON.stringify(out, null, 1));
+
+// 每日存档创业板指自算 PE（供以后算自己的分位）
+try {
+  const hp = join(ROOT, 'src', 'data', 'etf-share', 'pe-history.json');
+  const hist = existsSync(hp) ? JSON.parse(readFileSync(hp, 'utf8')) : {};
+  const cyb = out.items.find((x) => x.id === 'cyb');
+  if (cyb && cyb.pe != null) {
+    hist[cyb.date] = cyb.pe;
+    writeFileSync(hp, JSON.stringify(hist, null, 1));
+    copyFileSync(hp, join(ROOT, 'public', 'data', 'etf-share', 'pe-history.json'));
+  }
+} catch {}
 mkdirSync(dirname(PUB), { recursive: true });
 copyFileSync(OUT, PUB);
 

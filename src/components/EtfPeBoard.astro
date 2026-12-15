@@ -10,6 +10,7 @@ import peJson from '../data/etf-share/pe.json';
 
 const items = (peJson.items || []).filter((x) => x.pe != null);
 const missing = (peJson.items || []).filter((x) => x.pe == null);
+const noted = (peJson.items || []).filter((x) => x.pe != null && x.note);
 
 const tone = (p) => (p == null ? '' : p < 30 ? 'low' : p > 70 ? 'high' : 'mid');
 const label = (p) => (p == null ? '' : p < 30 ? '低估' : p > 70 ? '偏高' : '中性');
@@ -56,9 +57,9 @@ const date = peJson.updated ? peJson.updated.slice(0, 10) : '';
       </tbody>
     </table>
 
-    {missing.length > 0 && (
+    {(missing.length > 0 || noted.length > 0) && (
       <p class="pe__miss">
-        {missing.map((x) => `${x.name}：${x.note || '暂无数据'}`).join('；')}
+        {[...missing.map((x) => `${x.name}：${x.note || '暂无数据'}`), ...noted.map((x) => `${x.name}：${x.note}`)].join('；')}
       </p>
     )}
   </div>
