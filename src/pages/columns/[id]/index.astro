@@ -8,6 +8,7 @@ import ColumnFeed from '../../../components/ColumnFeed.astro';
 import ArticleEditor from '../../../components/ArticleEditor.astro';
 import HotNewsTrigger from '../../../components/HotNewsTrigger.astro';
 import EtfShareBoard from '../../../components/EtfShareBoard.astro';
+import EtfPeBoard from '../../../components/EtfPeBoard.astro';
 import { COLUMNS, PLATFORMS, WELCOME, RISK_NOTE } from '../../../site.config';
 import { getPostsByColumn } from '../../../utils/posts';
 
@@ -61,6 +62,7 @@ const posts = canPost ? await getPostsByColumn(column.id) : [];
           {column.id === 'etf-share' && (
             <div class="feedpage__board">
               <EtfShareBoard embedded />
+              <EtfPeBoard />
             </div>
           )}
 

@@ -1,0 +1,176 @@
+---
+/**
+ * 指数市盈率（TTM）看板。
+ *
+ * 口径：中证指数公司官网发布的滚动市盈率，可比、可回溯。
+ * 数据：pe.json（scripts/index-pe.mjs 生成，每天一次即可）。
+ * 分位：近 5 年 / 全历史（上市以来）两个维度，'低估' 30% 以下、'偏高' 70% 以上。
+ */
+import peJson from '../data/etf-share/pe.json';
+
+const items = (peJson.items || []).filter((x) => x.pe != null);
+const missing = (peJson.items || []).filter((x) => x.pe == null);
+
+const tone = (p) => (p == null ? '' : p < 30 ? 'low' : p > 70 ? 'high' : 'mid');
+const label = (p) => (p == null ? '' : p < 30 ? '低估' : p > 70 ? '偏高' : '中性');
+const date = peJson.updated ? peJson.updated.slice(0, 10) : '';
+---
+
+<section class="pe">
+  <div class="pe__head">
+    <h2 class="pe__h">指数市盈率</h2>
+    <p class="pe__note">
+      按中证指数公司公布的滚动市盈率（TTM）。分位表示当前估值在历史里所处的位置：
+      <span class="pe__dot pe__dot--low"></span>30% 以下偏低，
+      <span class="pe__dot pe__dot--high"></span>70% 以上偏高。
+    </p>
+  </div>
+
+  <div class="pe__wrap">
+    <table class="pe__table">
+      <thead>
+        <tr>
+          <th>指数</th>
+          <th class="num">PE(TTM)</th>
+          <th class="num">近 5 年分位</th>
+          <th class="num">全历史分位</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((x) => (
+          <tr>
+            <td class="pe__name">
+              {x.name}
+              <span class="pe__muted">{x.code}</span>
+            </td>
+            <td class="num pe__val">{x.pe.toFixed(2)}</td>
+            <td class="num">
+              <span class={`pe__pct pe__pct--${tone(x.pct5y)}`}>{x.pct5y?.toFixed(0)}%</span>
+              <span class="pe__tag">{label(x.pct5y)}</span>
+            </td>
+            <td class="num">
+              <span class={`pe__pct pe__pct--${tone(x.pctAll)}`}>{x.pctAll?.toFixed(0)}%</span>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+
+    {missing.length > 0 && (
+      <p class="pe__miss">
+        {missing.map((x) => `${x.name}：${x.note || '暂无数据'}`).join('；')}
+      </p>
+    )}
+  </div>
+</section>
+
+<style>
+  .pe {
+    margin: 28px 0 8px;
+  }
+  .pe__head {
+    margin-bottom: 12px;
+  }
+  .pe__h {
+    font-size: 17px;
+    margin: 0 0 6px;
+  }
+  .pe__note {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin: 0;
+    line-height: 1.7;
+  }
+  .pe__dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin: 0 3px 0 8px;
+  }
+  .pe__dot--low {
+    background: #22a06b;
+  }
+  .pe__dot--high {
+    background: #e0533d;
+  }
+  .pe__wrap {
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--card, #fff);
+  }
+  .pe__table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  .pe__table th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .pe__table td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .pe__table tr:last-child td {
+    border-bottom: none;
+  }
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .pe__name {
+    white-space: nowrap;
+  }
+  .pe__muted {
+    color: var(--muted);
+    font-size: 11.5px;
+    margin-left: 6px;
+  }
+  .pe__val {
+    font-weight: 600;
+  }
+  .pe__pct {
+    display: inline-block;
+    min-width: 42px;
+    text-align: right;
+  }
+  .pe__pct--low {
+    color: #22a06b;
+  }
+  .pe__pct--high {
+    color: #e0533d;
+  }
+  .pe__pct--mid {
+    color: var(--text, inherit);
+  }
+  .pe__tag {
+    font-size: 11px;
+    color: var(--muted);
+    margin-left: 6px;
+  }
+  .pe__miss {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 0;
+    padding: 8px 12px;
+    border-top: 1px dashed var(--hairline);
+  }
+  @media (max-width: 560px) {
+    .pe__table th,
+    .pe__table td {
+      padding: 8px 8px;
+    }
+    .pe__tag {
+      display: none;
+    }
+    .pe__muted {
+      display: none;
+    }
+  }
+</style>

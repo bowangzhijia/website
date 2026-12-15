@@ -96,6 +96,8 @@ jobs:
           fi
           # 提交前再对齐一次：看板和历史是两份文件，漏了就会在页面上显示两个数
           node scripts/sync-history-day.mjs
+          # 指数市盈率（中证官网，一天更新一次即可；失败不影响主流程）
+          node scripts/index-pe.mjs || echo "市盈率抓取失败，沿用昨天数据"
 
       - name: 提交
         id: commit
