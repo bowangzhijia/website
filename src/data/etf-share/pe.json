@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-15T00:50:33.043Z",
+ "updated": "2026-12-15T08:30:36.812Z",
  "items": [
   {
    "id": "hs300",
@@ -66,11 +66,11 @@
    "id": "cyb",
    "name": "创业板指",
    "code": "399006",
-   "pe": 26.9,
-   "date": "2026-12-15",
+   "pe": null,
+   "date": null,
    "pct5y": null,
    "pctAll": null,
-   "note": "PE 为成分股加总自算（Σ总市值 ÷ Σ净利润TTM）"
+   "note": "自算失败，需同花顺 API Key"
   }
  ]
 }
