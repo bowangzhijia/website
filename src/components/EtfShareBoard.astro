@@ -221,7 +221,10 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
           {history && <FlowChart data={history} />}
           <Hs300ShareTable />
           {history && <FlowTable ver={String((history as any).updated || '')} />}
-          <EtfTurnoverBoard ver={String((history as any).updated || '')} />
+          <details class="tvfold">
+            <summary class="tvfold__sum">篮子成交额（暂时用不到，点击展开）</summary>
+            <EtfTurnoverBoard ver={String((history as any).updated || '')} />
+          </details>
 
           {baskets.length > 0 && (
             <section class="bk">
@@ -1488,5 +1491,38 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
 
   .sr__table .down {
     color: var(--down);
+  }
+</style>
+
+<style is:global>
+  .tvfold {
+    margin: 24px 0 8px;
+  }
+  .tvfold__sum {
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text, inherit);
+    padding: 10px 12px;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    list-style: none;
+  }
+  .tvfold__sum::-webkit-details-marker {
+    display: none;
+  }
+  .tvfold__sum::before {
+    content: '▸';
+    margin-right: 8px;
+    color: var(--muted);
+  }
+  .tvfold[open] > .tvfold__sum {
+    border-radius: 10px 10px 0 0;
+  }
+  .tvfold[open] > .tvfold__sum::before {
+    content: '▾';
+  }
+  .tvfold .tv__h {
+    display: none;
   }
 </style>

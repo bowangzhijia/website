@@ -1,8 +1,8 @@
 ---
 /**
  * 市盈率明细表：日 / 周 / 月 / 季 / 年 五档，取每期最后一个交易日的 PE(TTM)。
+ * 多选指数，每列一个指数（和资金明细一致）。
  * 数据：pe-history.json（scripts/index-pe.mjs 写入完整日线序列，前端聚合）。
- * 创业板指暂无历史序列，先空着。
  */
 interface Props {
   ver?: string;
@@ -14,7 +14,7 @@ const { ver = String(Date.now()) } = Astro.props;
   <div class="ph__head">
     <h2 class="ph__h">市盈率明细</h2>
     <div class="ph__ctl">
-      <select class="ph__pick" data-pick aria-label="选择指数"></select>
+      <div class="ph__picks" data-picks></div>
       <div class="ph__periods" data-periods>
         <button class="ph__p" type="button" data-p="day" aria-pressed="true">日</button>
         <button class="ph__p" type="button" data-p="week" aria-pressed="false">周</button>
@@ -24,13 +24,11 @@ const { ver = String(Date.now()) } = Astro.props;
       </div>
     </div>
   </div>
-  <p class="ph__note">取每个周期最后一个交易日的滚动市盈率（中证指数公司口径）。</p>
+  <p class="ph__note">取每个周期最后一个交易日的滚动市盈率（中证指数公司口径）。点上方按钮可多选/取消指数。</p>
   <div class="ph__wrap">
     <table class="ph__table">
-      <thead>
-        <tr><th>时间</th><th class="num">PE(TTM)</th></tr>
-      </thead>
-      <tbody data-body></tbody>
+      <thead><tr data-thead><th>时间</th></tr></thead>
+      <tbody data-body><tr><td colspan="7" class="ph__empty">加载中…</td></tr></tbody>
     </table>
   </div>
 </section>
@@ -45,40 +43,72 @@ const { ver = String(Date.now()) } = Astro.props;
       zz1000: '中证1000',
       a500: '中证A500',
       kc50: '科创50',
-      cyb: '创业板指',
     };
-    const pick = root.querySelector<HTMLSelectElement>('[data-pick]')!;
+    const picksEl = root.querySelector<HTMLElement>('[data-picks]')!;
+    const thead = root.querySelector<HTMLElement>('[data-thead]')!;
     const body = root.querySelector<HTMLElement>('[data-body]')!;
     const tabs = root.querySelectorAll<HTMLButtonElement>('[data-periods] button');
-    let series: Record<string, [string, number][]> = {};
-    let cur = 'hs300';
-    let period = 'day';
 
-    function weekKey(d: string) {
-      const dt = new Date(d + 'T00:00:00Z');
-      const y = dt.getUTCFullYear();
-      const start = new Date(Date.UTC(y, 0, 1));
-      const w = Math.floor((+dt - +start) / 604800000);
-      return `${y}-W${w}`;
-    }
+    let series: Record<string, [string, number][]> = {};
+    let period = 'day';
+    const picked = new Set<string>(['hs300', 'sz50', 'zz500', 'zz1000', 'a500', 'kc50']);
+
     function keyOf(d: string, p: string) {
       if (p === 'day') return d;
-      if (p === 'week') return weekKey(d);
+      if (p === 'week') {
+        const dt = new Date(d + 'T00:00:00Z');
+        const start = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+        return `${dt.getUTCFullYear()}-W${Math.floor((+dt - +start) / 604800000)}`;
+      }
       if (p === 'month') return d.slice(0, 7);
       if (p === 'quarter') return `${d.slice(0, 4)}Q${Math.floor((+d.slice(5, 7) - 1) / 3) + 1}`;
       return d.slice(0, 4);
     }
 
+    function renderPicks() {
+      picksEl.innerHTML = Object.keys(NAMES)
+        .filter((k) => series[k] && series[k].length)
+        .map(
+          (k) =>
+            `<button type="button" class="ph__pick${picked.has(k) ? ' is-on' : ''}" data-k="${k}" aria-pressed="${picked.has(k)}">${NAMES[k]}</button>`
+        )
+        .join('');
+      picksEl.querySelectorAll<HTMLButtonElement>('.ph__pick').forEach((b) =>
+        b.addEventListener('click', () => {
+          const k = b.dataset.k!;
+          if (picked.has(k)) {
+            if (picked.size === 1) return;
+            picked.delete(k);
+          } else picked.add(k);
+          b.classList.toggle('is-on', picked.has(k));
+          b.setAttribute('aria-pressed', String(picked.has(k)));
+          render();
+        })
+      );
+    }
+
     function render() {
-      const arr = series[cur] || [];
-      const rows: [string, number][] = [];
-      const lastByKey = new Map<string, [string, number]>();
-      for (const [d, pe] of arr) lastByKey.set(keyOf(d, period), [d, pe]);
-      for (const v of lastByKey.values()) rows.push(v);
-      const cap = period === 'day' ? 60 : period === 'week' ? 52 : 60;
-      const shown = rows.slice(-cap).reverse();
+      const cols = Object.keys(NAMES).filter((k) => picked.has(k) && series[k]?.length);
+      thead.innerHTML = `<th>时间</th>${cols.map((k) => `<th class="num">${NAMES[k]}</th>`).join('')}`;
+      const map = new Map<string, Map<string, number>>();
+      for (const k of cols) {
+        const lastByKey = new Map<string, [string, number]>();
+        for (const [d, pe] of series[k]) lastByKey.set(keyOf(d, period), [d, pe]);
+        for (const [d, pe] of lastByKey.values()) {
+          if (!map.has(d)) map.set(d, new Map());
+          map.get(d)!.set(k, pe);
+        }
+      }
+      const dates = [...map.keys()].sort().reverse();
+      const cap = period === 'week' ? 52 : 60;
+      const shown = dates.slice(0, cap);
       body.innerHTML = shown
-        .map(([d, pe]) => `<tr><td>${d}</td><td class="num">${Number(pe).toFixed(2)}</td></tr>`)
+        .map((d) => {
+          const row = map.get(d)!;
+          return `<tr><td>${d}</td>${cols
+            .map((k) => `<td class="num">${row.has(k) ? row.get(k)!.toFixed(2) : '—'}</td>`)
+            .join('')}</tr>`;
+        })
         .join('');
     }
 
@@ -86,14 +116,7 @@ const { ver = String(Date.now()) } = Astro.props;
       .then((r) => r.json())
       .then((j) => {
         series = j.series || {};
-        const ids = Object.keys(NAMES).filter((k) => series[k] && series[k].length);
-        pick.innerHTML = ids.map((k) => `<option value="${k}">${NAMES[k]}</option>`).join('');
-        if (ids.includes('hs300')) pick.value = 'hs300';
-        cur = pick.value;
-        pick.addEventListener('change', () => {
-          cur = pick.value;
-          render();
-        });
+        renderPicks();
         tabs.forEach((b) =>
           b.addEventListener('click', () => {
             period = b.dataset.p!;
@@ -129,13 +152,24 @@ const { ver = String(Date.now()) } = Astro.props;
     gap: 10px;
     flex-wrap: wrap;
   }
+  .ph__picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
   .ph__pick {
-    font-size: 13px;
-    padding: 4px 8px;
+    font-size: 12.5px;
+    padding: 3px 9px;
     border: 1px solid var(--hairline);
-    border-radius: 6px;
+    border-radius: 999px;
     background: transparent;
-    color: inherit;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .ph__pick.is-on {
+    color: #fff;
+    background: var(--accent);
+    border-color: var(--accent);
   }
   .ph__periods {
     display: inline-flex;
@@ -164,12 +198,12 @@ const { ver = String(Date.now()) } = Astro.props;
     border: 1px solid var(--hairline);
     border-radius: 10px;
     overflow: auto;
-    max-height: 360px;
+    max-height: 420px;
   }
   .ph__table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13.5px;
+    font-size: 13px;
   }
   .ph__table th {
     position: sticky;
@@ -179,15 +213,29 @@ const { ver = String(Date.now()) } = Astro.props;
     font-weight: 500;
     color: var(--muted);
     font-size: 12px;
-    padding: 8px 12px;
+    padding: 8px 10px;
     border-bottom: 1px solid var(--hairline);
+    white-space: nowrap;
   }
   .ph__table td {
-    padding: 8px 12px;
+    padding: 8px 10px;
     border-bottom: 1px solid var(--hairline);
+    white-space: nowrap;
+  }
+  .ph__empty {
+    color: var(--muted);
+    text-align: center;
+    padding: 20px 0;
   }
   .num {
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 560px) {
+    .ph__table th,
+    .ph__table td {
+      padding: 7px 8px;
+      font-size: 12px;
+    }
   }
 </style>
