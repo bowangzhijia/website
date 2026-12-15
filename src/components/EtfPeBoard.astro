@@ -8,7 +8,9 @@
  */
 import peJson from '../data/etf-share/pe.json';
 
-const items = (peJson.items || []).filter((x) => x.pe != null);
+const allPe = (peJson.items || []).filter((x) => x.pe != null);
+const items = allPe.filter((x) => x.market !== 'US');
+const usItems = allPe.filter((x) => x.market === 'US');
 const missing = (peJson.items || []).filter((x) => x.pe == null);
 const noted = (peJson.items || []).filter((x) => x.pe != null && x.note);
 
@@ -56,6 +58,32 @@ const date = peJson.updated ? peJson.updated.slice(0, 10) : '';
         ))}
       </tbody>
     </table>
+
+    {usItems.length > 0 && (
+      <table class="pe__table pe__table--us">
+        <thead>
+          <tr>
+            <th>海外指数</th>
+            <th class="num">PE(TTM)</th>
+            <th class="num">近 5 年分位</th>
+            <th class="num">全历史分位</th>
+          </tr>
+        </thead>
+        <tbody>
+          {usItems.map((x) => (
+            <tr>
+              <td class="pe__name">
+                {x.name}
+                <span class="pe__muted">{x.code} · 美股</span>
+              </td>
+              <td class="num pe__val">{x.pe.toFixed(2)}</td>
+              <td class="num">—</td>
+              <td class="num">—</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
 
     {(missing.length > 0 || noted.length > 0) && (
       <p class="pe__miss">
@@ -154,6 +182,9 @@ const date = peJson.updated ? peJson.updated.slice(0, 10) : '';
     font-size: 11px;
     color: var(--muted);
     margin-left: 6px;
+  }
+  .pe__table--us {
+    border-top: 1px dashed var(--hairline);
   }
   .pe__miss {
     font-size: 12px;
