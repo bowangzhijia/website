@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T00:30:59.629Z",
+ "updated": "2026-12-18T08:30:47.015Z",
  "items": [
   {
    "id": "hs300",
@@ -77,7 +77,7 @@
    "name": "标普500",
    "code": "SPX",
    "market": "US",
-   "pe": null,
+   "pe": 21.97,
    "date": "2026-12-18",
    "pct5y": null,
    "pctAll": null,
