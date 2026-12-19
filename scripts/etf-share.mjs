@@ -849,11 +849,10 @@ function computeChanges(date) {
       // 原始变化（亿份，不四舍五入）：金额要按它算，先舍入再乘净值会差 0.01 亿
       dr: Math.round((delta / 1e8) * 1e6) / 1e6,
       deltaPct: (delta / p.share) * 100,
-      // 净申赎必须按当日净值算（申赎按净值成交）；净值缺失才退回收盘价
+      // 净申赎只按当日净值算；缺净值就是缺，绝不拿收盘价凑数
       amount: (() => {
         const nav = NAV_MAP?.get(it.code)?.get(date);
-        const px = nav || it.close;
-        return px ? delta * px : null;
+        return nav ? delta * nav : null;
       })(),
       sc, // 当前规模(亿元)
       // 昨天在门槛外、今天进来的，标出来——规模突然做大本身也是信号
@@ -1889,17 +1888,8 @@ async function fetchNav(code) {
  * 历史价格/净值：净值优先（申赎成交基准），新浪不复权兜底（折算跳变可见），腾讯兜底。
  */
 async function fetchEtfClose(code, from, to) {
-  const nav = await fetchNav(code);
-  if (nav.size > 0) {
-    // 净值偶有缺日，用新浪价格补齐
-    const sina = await fetchSinaClose(code, from, to);
-    for (const [d, v] of sina) if (!nav.has(d)) nav.set(d, v);
-    return nav;
-  }
-  const sina = await fetchSinaClose(code, from, to);
-  if (sina.size > 0) return sina;
-  console.warn(`   新浪拿不到 ${code} 的价格，换腾讯（价格是复权的，折算日可能不准）`);
-  return fetchTencentClose(code, from, to);
+  // 只用净值。缺的日子就缺着，不拿新浪/腾讯的价格顶替。
+  return fetchNav(code);
 }
 
 /**
@@ -1990,14 +1980,13 @@ async function ensureNavMap(codes) {
       for (const [c, m] of Object.entries(j)) NAV_MAP.set(c, new Map(Object.entries(m)));
     } catch {}
   }
-  // 缓存可能是更早写的（含盘中估算净值），近 3 天有缺就重抓，用新值覆盖
-  const d3 = new Date(Date.now() + 8 * 3600e3 - 3 * 86400e3).toISOString().slice(0, 10);
+  // 每天对最新快照日检查：缺这一天就重抓（覆盖旧缓存），确保拿到当天正式净值
+  const snaps = typeof listSnapshots === 'function' ? listSnapshots() : [];
+  const want = snaps.length ? snaps[snaps.length - 1] : new Date().toISOString().slice(0, 10);
   const stale = (c) => {
     const m = NAV_MAP.get(c);
     if (!m) return true;
-    let max = '';
-    for (const k of m.keys()) if (k > max) max = k;
-    return max < d3;
+    return !m.has(want);
   };
   const missing = codes.filter(stale);
   if (missing.length) {
@@ -2029,7 +2018,8 @@ function flowOfDay(set, cur, prev) {
     // 公告确认这天在折算，份额变化不是申赎
     if (cur.date && inAnnWindow(it.code, cur.date)) continue;
     const nav = NAV_MAP?.get(it.code)?.get(cur.date);
-    amt += (it.share - p.share) * (nav || it.close || p.close || 0);
+    if (!nav) continue; // 没净值就不算，不用价格兜底
+    amt += (it.share - p.share) * nav;
   }
   return Math.round(amt / 1e6) / 100;
 }

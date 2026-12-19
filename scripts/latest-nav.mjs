@@ -80,25 +80,14 @@ const navByCode = new Map();
 let done = 0;
 for (const r of latest.rows) {
   if (!r.d) continue;
-  // 同一份 latest 重算（比如只补了债券板块）时不必再抓一遍
-  if (r.nav > 0) {
-    navByCode.set(r.c, r.nav);
-    continue;
-  }
-  // 先看缓存，命中就完全不用联网
+  // 每天一律重抓当天净值（不信旧缓存/旧 latest 里的值，它们可能是盘中估算）
   const cached = readCache(r.c);
-  if (cached && cached[date] > 0) {
-    navByCode.set(r.c, cached[date]);
-    r.nav = cached[date];
-    continue;
-  }
-
   const nav = await fetchNav(r.c, date);
   if (nav > 0) {
     navByCode.set(r.c, nav);
     // 抓到的只是当天一个数，但接口其实给了全历史——顺手合并进缓存
     const map = cached || {};
-    if (!map[date]) map[date] = nav;
+    map[date] = nav; // 新抓的覆盖旧值
     // 用「今天」而不是数据日期：rebuild-nav-history 靠它判断当天是否已经试过
     map.__fetchedAt = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
     writeCache(r.c, map);
@@ -123,7 +112,7 @@ for (const r of latest.rows) {
   }
   // 用原始份额变化（dr），不是四舍五入到 2 位的 d：
   // 华泰柏瑞 12-02 原始 -4.788 亿份 × 4.1529 = -19.88，先舍成 -4.79 会变成 -19.89
-  r.amt = Math.round(d * nav * 100) / 100;
+  r.amt = Math.round(d * nav * 1000) / 1000;
   r.nav = nav; // 存下来，以后重算不用再抓
   delete r.noNav;
   replaced++;
