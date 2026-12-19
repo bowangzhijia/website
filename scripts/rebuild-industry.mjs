@@ -391,6 +391,8 @@ hist.industries = {
     id: id.replace(/^__/, ''),
     name: names[id] || id,
     flow: flows[id],
+    // 成分集合导出，供独立回放核对（否则外部无法复现同一套集合）
+    members: [...(sets[id] || [])].sort(),
   })),
 };
 writeFileSync(HIST_PATH, JSON.stringify(hist));
