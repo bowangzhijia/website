@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { splitWindow } from './lib/split-window.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const HS_DIR = join(ROOT, 'src', 'data', 'etf-share', 'hist-shares');
@@ -45,34 +46,6 @@ async function fetchNav(code) {
 }
 
 /** 折算检测（与 etf-share.mjs 同款，用净值序列） */
-function splitWindow(pxMap, sharesOfCode, dates) {
-  const bad = new Set();
-  const pxDates = dates.filter((d) => pxMap.get(d));
-  const jumps = [];
-  for (let j = 1; j < pxDates.length; j++) {
-    const p0 = pxMap.get(pxDates[j - 1]);
-    const p1 = pxMap.get(pxDates[j]);
-    const r = p1 / p0;
-    if (Math.abs(r - 1) > 0.04) jumps.push({ d: pxDates[j], r });
-  }
-  if (!jumps.length) return bad;
-  for (let i = 1; i < dates.length; i++) {
-    const s0 = sharesOfCode.get(dates[i - 1]);
-    const s1 = sharesOfCode.get(dates[i]);
-    if (!s0 || !s1) continue;
-    const sRatio = s1 / s0;
-    if (Math.abs(sRatio - 1) < 0.08) continue;
-    const end = dates[Math.min(dates.length - 1, i + 3)];
-    for (const jp of jumps) {
-      if (jp.d < dates[i] || jp.d > end) continue;
-      if (Math.abs(sRatio * jp.r - 1) < 0.25) {
-        bad.add(dates[i]);
-        break;
-      }
-    }
-  }
-  return bad;
-}
 
 const hist = JSON.parse(readFileSync(HIST_PATH, 'utf8'));
 const baskets = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'baskets.json'), 'utf8')).baskets;
