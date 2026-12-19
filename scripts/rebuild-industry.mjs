@@ -295,18 +295,23 @@ console.log(
     '）'
 );
 
-// ---- 抓价格（新浪优先）+ 折算检测 ----
-console.log('抓行业成分历史价格（新浪优先，腾讯兜底）…');
-const px = new Map(); // code -> priceMap
-const sinaOk = new Set(); // 新浪成功（不复权，splitWindow 可信）的 code
+// ---- 读净值缓存（scripts/.nav-cache，只用净值，不用价格）+ 折算检测 ----
+console.log('读取行业成分历史净值（scripts/.nav-cache，仅净值）…');
+const NAV_CACHE_DIR = join(ROOT, 'scripts', '.nav-cache');
+const px = new Map(); // code -> navMap
+const sinaOk = new Set(allCodes);
 let done = 0;
 for (const code of allCodes) {
-  const { map, sina } = await fetchEtfClose(code, from, to);
-  px.set(code, map);
-  if (sina) sinaOk.add(code);
+  try {
+    const j = JSON.parse(readFileSync(join(NAV_CACHE_DIR, `${code}.json`), 'utf8'));
+    const m = new Map();
+    for (const [d, v] of Object.entries(j)) if (d !== '__fetchedAt' && v > 0) m.set(d, v);
+    px.set(code, m);
+  } catch {
+    px.set(code, new Map());
+  }
   done++;
-  if (done % 100 === 0) console.log(`  价格 ${done}/${allCodes.size}`);
-  await sleep(80);
+  if (done % 200 === 0) console.log(`  净值 ${done}/${allCodes.size}`);
 }
 
 // ---- 折算检测 ----
@@ -325,7 +330,7 @@ for (const code of allCodes) {
   if (bad.size) splitCnt++;
   if (!sinaOk.has(code)) tencentCnt++;
 }
-console.log(`检出份额折算：${splitCnt} 只 | 新浪不可用（走腾讯，需份额突变保险）：${tencentCnt} 只`);
+console.log(`检出份额折算：${splitCnt} 只 | 缺净值：${tencentCnt} 只`);
 
 // ---- 算行业流 ----
 const flows = {};
@@ -349,8 +354,9 @@ for (const [id, codeSet] of Object.entries(sets)) {
       const s1 = shareMap.get(d1)?.get(code);
       const s2 = shareMap.get(d2)?.get(code);
       if (!s1 || !s2) continue;
-      const price = px.get(code)?.get(d2) || px.get(code)?.get(d1) || 0;
-      if (!price) continue;
+      // 只用当日净值，缺就当没出（不回落到前一天，也不用价格）
+      const nav = px.get(code)?.get(d2) || 0;
+      if (!nav) continue;
 
       const isBad = badByCode.get(code)?.has(d2);
       const tencentUsed = !sinaOk.has(code);
@@ -370,7 +376,7 @@ for (const [id, codeSet] of Object.entries(sets)) {
         continue; // 大盘 ETF 单日份额变 30% 只可能是拆分（真实申购不会让 515880 这种
                   // 260 亿份的单日翻倍），守恒匹配漏检的（比例非整数）在这里兜住
       }
-      amt += (s2 - s1) * price;
+      amt += (s2 - s1) * nav;
     }
     flow.push(Math.round(amt / 1e6) / 100);
   }
