@@ -1990,12 +1990,25 @@ async function ensureNavMap(codes) {
       for (const [c, m] of Object.entries(j)) NAV_MAP.set(c, new Map(Object.entries(m)));
     } catch {}
   }
-  const missing = codes.filter((c) => !NAV_MAP.has(c));
+  // 缓存可能是更早写的（含盘中估算净值），近 3 天有缺就重抓，用新值覆盖
+  const d3 = new Date(Date.now() + 8 * 3600e3 - 3 * 86400e3).toISOString().slice(0, 10);
+  const stale = (c) => {
+    const m = NAV_MAP.get(c);
+    if (!m) return true;
+    let max = '';
+    for (const k of m.keys()) if (k > max) max = k;
+    return max < d3;
+  };
+  const missing = codes.filter(stale);
   if (missing.length) {
     console.log(`   补抓 ${missing.length} 只净值…`);
     for (const c of missing) {
       const m = await fetchNav(c);
-      if (m.size) NAV_MAP.set(c, m);
+      if (m.size) {
+        const cur = NAV_MAP.get(c) || new Map();
+        for (const [d, v] of m) cur.set(d, v); // 新抓的覆盖旧缓存
+        NAV_MAP.set(c, cur);
+      }
       await sleep(120);
     }
     const out = {};
