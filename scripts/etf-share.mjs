@@ -1427,6 +1427,7 @@ function writeLatest(date, { prev, rows }, dates) {
         m: r.market,
         s: pyi(r.share),
         d: pyi(r.delta),
+        dr: r.dr, // 原始份额变化（亿份，不四舍五入），金额必须按它乘净值
         p: +r.deltaPct.toFixed(2),
         px: r.close ?? null,
         chg: r.chgPct ?? null,
