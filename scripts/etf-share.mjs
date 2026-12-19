@@ -1009,7 +1009,7 @@ function computeIndustries(rows, excludeCodes) {
       id: ind.id,
       name: ind.name,
       n: hit.length,
-      flow: Math.round(flow * 1000) / 1000,
+      flow: Math.round(flow * 100) / 100,
       scale: Math.round(scale),
       strength: scale > 0 ? Math.round((flow / scale) * 10000) / 100 : 0,
       members: hit
@@ -1017,7 +1017,7 @@ function computeIndustries(rows, excludeCodes) {
         .map((r) => ({
           c: r.code,
           n: r.name,
-          amt: r.amount == null ? null : Math.round(r.amount / 1e5) / 1000,
+          amt: r.amount == null ? null : Math.round(r.amount / 1e6) / 100,
           sc: Math.round(r.sc * 100) / 100,
           p: +r.deltaPct.toFixed(2),
         })),
@@ -1352,7 +1352,7 @@ function writeLatest(date, { prev, rows }, dates) {
     changed: rows.filter((r) => r.delta !== 0).length,
     inflowCount: rows.filter((r) => r.delta > 0).length,
     outflowCount: rows.filter((r) => r.delta < 0).length,
-    netAmount: Math.round(rows.reduce((s, r) => s + (r.amount || 0), 0) / 1e5) / 1000,
+    netAmount: Math.round(rows.reduce((s, r) => s + (r.amount || 0), 0) / 1e6) / 100,
     hasPrice: rows.some((r) => r.amount != null),
     baskets: allBaskets
       .filter((b) => !b.industry)
@@ -1363,14 +1363,14 @@ function writeLatest(date, { prev, rows }, dates) {
         desc: b.desc,
         n: b.n,
         d: Math.round(b.delta / 1e6) / 100,
-        amt: Math.round(b.amount / 1e5) / 1000,
+        amt: Math.round(b.amount / 1e6) / 100,
         s: Math.round(b.scale / 1e6) / 100,
         members: b.members.map((m) => ({
           c: m.c,
           n: m.n,
           s: Math.round(m.s * 100) / 100,
           d: Math.round(m.d * 100) / 100,
-          amt: Math.round(m.amt * 1000) / 1000,
+          amt: Math.round(m.amt * 100) / 100,
         })),
       })),
     /*
@@ -1392,7 +1392,7 @@ function writeLatest(date, { prev, rows }, dates) {
           name: b.name,
           parent: b.parent || '',
           n: kept.length,
-          flow: Math.round(flow * 1000) / 1000,
+          flow: Math.round(flow * 100) / 100,
           scale: Math.round(scale),
           strength: scale > 0 ? Math.round((flow / scale) * 10000) / 100 : 0,
           members: kept
@@ -1400,7 +1400,7 @@ function writeLatest(date, { prev, rows }, dates) {
             .map((m) => ({
               c: m.c,
               n: m.n,
-              amt: Math.round(m.amt * 1000) / 1000,
+              amt: Math.round(m.amt * 100) / 100,
               sc: Math.round(m.s * 100) / 100,
             })),
         };
@@ -1415,7 +1415,7 @@ function writeLatest(date, { prev, rows }, dates) {
         n: r.name,
         p: +r.deltaPct.toFixed(2),
         chg: r.chgPct ?? null,
-        amt: r.amount == null ? null : Math.round(r.amount / 1e5) / 1000,
+        amt: r.amount == null ? null : Math.round(r.amount / 1e6) / 100,
         sc: Math.round(r.sc * 100) / 100,
         sp: r.split || 0,
       }))
@@ -1431,7 +1431,7 @@ function writeLatest(date, { prev, rows }, dates) {
         p: +r.deltaPct.toFixed(2),
         px: r.close ?? null,
         chg: r.chgPct ?? null,
-        amt: r.amount == null ? null : Math.round(r.amount / 1e5) / 1000,
+        amt: r.amount == null ? null : Math.round(r.amount / 1e6) / 100,
         sc: Math.round(r.sc * 100) / 100, // 规模(亿元)
         b: inBasketCodes.has(r.code) ? 1 : 0,
         ni: r.newIn || 0, // 今天刚够 10 亿门槛
@@ -1510,7 +1510,7 @@ function computeBonds(rows, minScale, excludeCodes) {
       id: b.id,
       name: b.name,
       n: hit.length,
-      flow: Math.round(flow * 1000) / 1000,
+      flow: Math.round(flow * 100) / 100,
       scale: Math.round(scale),
       strength: scale > 0 ? Math.round((flow / scale) * 10000) / 100 : 0,
       members: hit
@@ -1518,7 +1518,7 @@ function computeBonds(rows, minScale, excludeCodes) {
         .map((r) => ({
           c: r.code,
           n: r.name,
-          amt: r.amount == null ? null : Math.round(r.amount / 1e5) / 1000,
+          amt: r.amount == null ? null : Math.round(r.amount / 1e6) / 100,
           sc: Math.round(r.sc * 100) / 100,
         })),
     });

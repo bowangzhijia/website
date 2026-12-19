@@ -112,7 +112,7 @@ for (const r of latest.rows) {
   }
   // 用原始份额变化（dr），不是四舍五入到 2 位的 d：
   // 华泰柏瑞 12-02 原始 -4.788 亿份 × 4.1529 = -19.88，先舍成 -4.79 会变成 -19.89
-  r.amt = Math.round(d * nav * 1000) / 1000;
+  r.amt = Math.round(d * nav * 100) / 100;
   r.nav = nav; // 存下来，以后重算不用再抓
   delete r.noNav;
   replaced++;
