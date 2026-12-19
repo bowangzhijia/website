@@ -152,7 +152,7 @@ const { ver = String(Date.now()) } = Astro.props;
     let period: 'day' | 'week' | 'month' | 'quarter' | 'year' = 'day';
     let expanded = false;
 
-    const n2 = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
+    const n2 = (v: number) => (Math.round(v * 1000) / 1000).toFixed(3);
     const signed = (v: number) => (v > 0 ? '+' : '') + n2(v);
 
     /** 把日期归到「月 / 季 / 年」的桶里 */
@@ -317,9 +317,9 @@ const { ver = String(Date.now()) } = Astro.props;
                 }${p.toFixed(2)}%</td>`;
           let html =
             `<tr><td class="ft__d">${dayLabel(labels[i])}</td>` +
-            `<td class="r ft__idx">${c1 == null ? '—' : c1.toFixed(2)}</td>` +
+            `<td class="r ft__idx">${c1 == null ? '—' : c1.toFixed(3)}</td>` +
             cellPct(p1) +
-            `<td class="r ft__idx">${c2 == null ? '—' : c2.toFixed(2)}</td>` +
+            `<td class="r ft__idx">${c2 == null ? '—' : c2.toFixed(3)}</td>` +
             cellPct(p2);
           for (let c = 0; c < r.length; c++) {
             const v = r[c];
@@ -342,7 +342,7 @@ const { ver = String(Date.now()) } = Astro.props;
       const head = ['日期', ...names];
       const lines = [head.join(',')];
       for (let i = 0; i < labels.length; i++) {
-        lines.push([labels[i], ...rows[i].map((v) => v.toFixed(2))].join(','));
+        lines.push([labels[i], ...rows[i].map((v) => v.toFixed(3))].join(','));
       }
       // BOM 是为了让 Excel 正确识别 UTF-8，否则中文乱码
       return '\uFEFF' + lines.join('\r\n');

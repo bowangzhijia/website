@@ -193,7 +193,7 @@ const bonds: any[] = (data?.bonds ?? []).map((x: any) => ({
 const [, mm, dd] = (data?.date || '---- -- --').split('-');
 const dateLabel = mm ? `${Number(mm)}月${Number(dd)}日` : '';
 
-const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
+const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(3);
 ---
 
 
@@ -562,7 +562,7 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
     const hasPrice = rows.some((r) => r.amt != null);
 
     const sign = (v: number | null, suffix = '') =>
-      v == null ? '未出' : v === 0 ? '不变' : (v > 0 ? '+' : '') + v.toFixed(2) + suffix;
+      v == null ? '未出' : v === 0 ? '不变' : (v > 0 ? '+' : '') + v.toFixed(3) + suffix;
     const tone = (v: number | null) => (v == null || v === 0 ? '' : v > 0 ? 'up' : 'down');
 
     const render = (list: any[]) => {

@@ -849,8 +849,12 @@ function computeChanges(date) {
       // 原始变化（亿份，不四舍五入）：金额要按它算，先舍入再乘净值会差 0.01 亿
       dr: Math.round((delta / 1e8) * 1e6) / 1e6,
       deltaPct: (delta / p.share) * 100,
-      // 有价格才能折成金额，没有就记 null
-      amount: it.close ? delta * it.close : null,
+      // 净申赎必须按当日净值算（申赎按净值成交）；净值缺失才退回收盘价
+      amount: (() => {
+        const nav = NAV_MAP?.get(it.code)?.get(date);
+        const px = nav || it.close;
+        return px ? delta * px : null;
+      })(),
       sc, // 当前规模(亿元)
       // 昨天在门槛外、今天进来的，标出来——规模突然做大本身也是信号
       newIn: sc >= MIN_SCALE && prevSc < MIN_SCALE ? 1 : 0,
@@ -1006,7 +1010,7 @@ function computeIndustries(rows, excludeCodes) {
       id: ind.id,
       name: ind.name,
       n: hit.length,
-      flow: Math.round(flow * 100) / 100,
+      flow: Math.round(flow * 1000) / 1000,
       scale: Math.round(scale),
       strength: scale > 0 ? Math.round((flow / scale) * 10000) / 100 : 0,
       members: hit
@@ -1014,7 +1018,7 @@ function computeIndustries(rows, excludeCodes) {
         .map((r) => ({
           c: r.code,
           n: r.name,
-          amt: r.amount == null ? null : Math.round(r.amount / 1e6) / 100,
+          amt: r.amount == null ? null : Math.round(r.amount / 1e5) / 1000,
           sc: Math.round(r.sc * 100) / 100,
           p: +r.deltaPct.toFixed(2),
         })),
@@ -1349,7 +1353,7 @@ function writeLatest(date, { prev, rows }, dates) {
     changed: rows.filter((r) => r.delta !== 0).length,
     inflowCount: rows.filter((r) => r.delta > 0).length,
     outflowCount: rows.filter((r) => r.delta < 0).length,
-    netAmount: Math.round(rows.reduce((s, r) => s + (r.amount || 0), 0) / 1e6) / 100,
+    netAmount: Math.round(rows.reduce((s, r) => s + (r.amount || 0), 0) / 1e5) / 1000,
     hasPrice: rows.some((r) => r.amount != null),
     baskets: allBaskets
       .filter((b) => !b.industry)
@@ -1360,14 +1364,14 @@ function writeLatest(date, { prev, rows }, dates) {
         desc: b.desc,
         n: b.n,
         d: Math.round(b.delta / 1e6) / 100,
-        amt: Math.round(b.amount / 1e6) / 100,
+        amt: Math.round(b.amount / 1e5) / 1000,
         s: Math.round(b.scale / 1e6) / 100,
         members: b.members.map((m) => ({
           c: m.c,
           n: m.n,
           s: Math.round(m.s * 100) / 100,
           d: Math.round(m.d * 100) / 100,
-          amt: Math.round(m.amt * 100) / 100,
+          amt: Math.round(m.amt * 1000) / 1000,
         })),
       })),
     /*
@@ -1389,7 +1393,7 @@ function writeLatest(date, { prev, rows }, dates) {
           name: b.name,
           parent: b.parent || '',
           n: kept.length,
-          flow: Math.round(flow * 100) / 100,
+          flow: Math.round(flow * 1000) / 1000,
           scale: Math.round(scale),
           strength: scale > 0 ? Math.round((flow / scale) * 10000) / 100 : 0,
           members: kept
@@ -1397,7 +1401,7 @@ function writeLatest(date, { prev, rows }, dates) {
             .map((m) => ({
               c: m.c,
               n: m.n,
-              amt: Math.round(m.amt * 100) / 100,
+              amt: Math.round(m.amt * 1000) / 1000,
               sc: Math.round(m.s * 100) / 100,
             })),
         };
@@ -1412,7 +1416,7 @@ function writeLatest(date, { prev, rows }, dates) {
         n: r.name,
         p: +r.deltaPct.toFixed(2),
         chg: r.chgPct ?? null,
-        amt: r.amount == null ? null : Math.round(r.amount / 1e6) / 100,
+        amt: r.amount == null ? null : Math.round(r.amount / 1e5) / 1000,
         sc: Math.round(r.sc * 100) / 100,
         sp: r.split || 0,
       }))
@@ -1427,7 +1431,7 @@ function writeLatest(date, { prev, rows }, dates) {
         p: +r.deltaPct.toFixed(2),
         px: r.close ?? null,
         chg: r.chgPct ?? null,
-        amt: r.amount == null ? null : Math.round(r.amount / 1e6) / 100,
+        amt: r.amount == null ? null : Math.round(r.amount / 1e5) / 1000,
         sc: Math.round(r.sc * 100) / 100, // 规模(亿元)
         b: inBasketCodes.has(r.code) ? 1 : 0,
         ni: r.newIn || 0, // 今天刚够 10 亿门槛
@@ -1506,7 +1510,7 @@ function computeBonds(rows, minScale, excludeCodes) {
       id: b.id,
       name: b.name,
       n: hit.length,
-      flow: Math.round(flow * 100) / 100,
+      flow: Math.round(flow * 1000) / 1000,
       scale: Math.round(scale),
       strength: scale > 0 ? Math.round((flow / scale) * 10000) / 100 : 0,
       members: hit
@@ -1514,7 +1518,7 @@ function computeBonds(rows, minScale, excludeCodes) {
         .map((r) => ({
           c: r.code,
           n: r.name,
-          amt: r.amount == null ? null : Math.round(r.amount / 1e6) / 100,
+          amt: r.amount == null ? null : Math.round(r.amount / 1e5) / 1000,
           sc: Math.round(r.sc * 100) / 100,
         })),
     });
