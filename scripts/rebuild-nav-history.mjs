@@ -185,6 +185,15 @@ for (const d of dates) {
       if (!p) continue;
       const nav = navOn(code, d);
       if (!nav) continue;
+      // 份额折算日（拆分/合并）：份额比值 × 净值比值 ≈ 1，不是真实申赎，跳过
+      const ratio = share / p;
+      if (Math.abs(ratio - 1) > 0.11) {
+        const pn = navOn(code, prevDate);
+        if (pn) {
+          const navRatio = nav / pn;
+          if (Math.abs(ratio * navRatio - 1) < 0.05) continue;
+        }
+      }
       const amt = ((share - p) / 1e8) * nav; // 亿元
       byCode.set(code, amt);
       total += amt;

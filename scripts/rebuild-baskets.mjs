@@ -141,7 +141,8 @@ for (const b of wide) {
       const s1 = shareMap.get(d1)?.get(code);
       const s2 = shareMap.get(d2)?.get(code);
       if (!s1 || !s2) continue;
-      const nav = px.get(code)?.get(d2) || px.get(code)?.get(d1) || 0;
+      // 只用当日净值，缺就当没出
+      const nav = px.get(code)?.get(d2) || 0;
       if (!nav) continue;
       if (Math.abs(s2 / s1 - 1) > 0.3 && s1 > 5e9) {
         skipSplit++;
