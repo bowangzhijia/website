@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-21T00:30:59.645Z",
+ "updated": "2026-12-21T08:30:31.076Z",
  "items": [
   {
    "id": "hs300",
@@ -71,17 +71,6 @@
    "pct5y": null,
    "pctAll": null,
    "note": "自算失败，需同花顺 API Key"
-  },
-  {
-   "id": "us_spx",
-   "name": "标普500",
-   "code": "SPX",
-   "market": "US",
-   "pe": 22.25,
-   "date": "2026-12-21",
-   "pct5y": null,
-   "pctAll": null,
-   "note": "PE 为成分股加总自算（维基成分 + 东财报价）"
   }
  ]
 }
