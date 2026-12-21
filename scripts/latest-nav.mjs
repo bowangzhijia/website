@@ -101,7 +101,12 @@ console.log(`净值有效 ${navByCode.size} 只 / 份额有变化 ${latest.rows.
 // 2. 重算 rows.amt（净值优先，缺则保留原值）
 let replaced = 0;
 for (const r of latest.rows) {
-  if (!r.d) continue;
+  if (!r.d) {
+    // 份额没变化 = 净流入 0（不是「未公布」），也不需要净值
+    r.amt = 0;
+    delete r.noNav;
+    continue;
+  }
   const nav = navByCode.get(r.c);
   const d = r.dr ?? r.d;
   if (!nav) {

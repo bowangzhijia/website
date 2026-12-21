@@ -852,6 +852,7 @@ function computeChanges(date) {
       deltaPct: (delta / p.share) * 100,
       // 净申赎只按当日净值算；缺净值就是缺，绝不拿收盘价凑数
       amount: (() => {
+        if (delta === 0) return 0; // 份额没变 → 净流入 0，不是缺失
         const nav = NAV_MAP?.get(it.code)?.get(date);
         return nav ? delta * nav : null;
       })(),
