@@ -42,10 +42,10 @@ const { ver = String(Date.now()) } = Astro.props;
 <script>
   import * as echarts from 'echarts/core';
   import { LineChart } from 'echarts/charts';
-  import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components';
+  import { GridComponent, TooltipComponent, LegendComponent, DataZoomComponent } from 'echarts/components';
   import { CanvasRenderer } from 'echarts/renderers';
 
-  echarts.use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
+  echarts.use([LineChart, GridComponent, TooltipComponent, LegendComponent, DataZoomComponent, CanvasRenderer]);
 
   const root = document.querySelector<HTMLElement>('[data-holders]');
   if (root) {
@@ -108,7 +108,7 @@ const { ver = String(Date.now()) } = Astro.props;
 
       const opts: any = {
         animationDuration: 400,
-        grid: { left: 48, right: 20, top: 34, bottom: 42 },
+        grid: { left: 48, right: 20, top: 34, bottom: 74 },
         legend: {
           top: 2,
           left: 0,
@@ -158,6 +158,33 @@ const { ver = String(Date.now()) } = Astro.props;
         ],
         series: [series('inst', '机构', C.inst), series('indiv', '个人', C.indiv), series('internal', '内部', C.internal)],
       };
+      // 伸缩：鼠标滚轮 / 拖动滑块缩放，双击或拖两端还原
+      opts.dataZoom = [
+        { type: 'inside', xAxisIndex: 0, filterMode: 'none', start: period === 'day' ? 70 : 0, end: 100 },
+        {
+          type: 'slider',
+          xAxisIndex: 0,
+          height: 16,
+          bottom: 10,
+          filterMode: 'none',
+          start: period === 'day' ? 70 : 0,
+          end: 100,
+          borderColor: '#d9dde4',
+          fillerColor: 'rgba(47,111,237,0.12)',
+          handleStyle: { color: '#2f6fed' },
+          textStyle: { fontSize: 10, color: '#8b93a1' },
+        },
+      ];
+      // 最后一个披露日之后没有公布比例，这一段底色标灰并注明「沿用最近披露比例」
+      const lastIdx = pts.findIndex((p: any) => p.d === f.lastReport);
+      if (lastIdx >= 0 && lastIdx < pts.length - 1) {
+        opts.series[0].markArea = {
+          silent: true,
+          itemStyle: { color: 'rgba(139,147,161,0.10)' },
+          label: { show: true, position: 'insideTop', fontSize: 11, color: '#8b93a1', formatter: '未披露 · 比例沿用' },
+          data: [[{ xAxis: f.lastReport }, { xAxis: pts[pts.length - 1].d }]],
+        };
+      }
       // 把整行数据挂到 data 上供 tooltip 用
       for (const s of opts.series) {
         s.data = pts.map((p: any) => ({ value: p[s.name === '机构' ? 'inst' : s.name === '个人' ? 'indiv' : 'internal'], ...p }));
