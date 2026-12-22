@@ -152,7 +152,10 @@ for (const ind of latest.industries || []) {
   let miss = 0;
   for (const m of ind.members || []) {
     const a = amtByCode.get(m.c);
-    if (a !== undefined) {
+    if (a == null) {
+      m.amt = null;
+      miss++;
+    } else {
       m.amt = a;
       sum += a;
     }
@@ -167,7 +170,10 @@ for (const bd of latest.bonds || []) {
   let miss = 0;
   for (const m of bd.members || []) {
     const a = amtByCode.get(m.c);
-    if (a !== undefined) {
+    if (a == null) {
+      m.amt = null;
+      miss++;
+    } else {
       m.amt = a;
       sum += a;
     }
@@ -175,6 +181,12 @@ for (const bd of latest.bonds || []) {
   bd.miss = miss;
   const dVal = Math.round(sum * 100) / 100;
   bd.flow = miss && dVal === 0 ? null : dVal;
+}
+
+// 份额异动清单的金额也要跟着净值口径重算（之前漏了，异动清单一律显示未出）
+for (const an of latest.anomalies || []) {
+  const a = amtByCode.get(an.c);
+  an.amt = a == null ? null : a;
 }
 
 latest.netAmount = Math.round(latest.rows.reduce((s, r) => s + (r.amt || 0), 0) * 100) / 100;
