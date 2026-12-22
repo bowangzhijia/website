@@ -1,13 +1,9 @@
 ---
 /**
- * ETF 持有人结构「水位图」（日频）
- *
- * 口径：
- *   - 日度总份额 = hist-shares（交易所每日披露的 ETF 份额）
- *   - 机构 / 个人 / 内部 三档份额 = 当日总份额 × 对应披露比例
- *     比例来自基金半年报 / 年报（天天基金 F10 持有人结构）；相邻两个披露日之间线性插值，
- *     最后一个披露日之后（尚未披露的期间）沿用最近一期比例，tooltip 里会标「沿用」
- *   - 周期：日 / 周 / 月 / 季 / 年，取每期最后一个交易日
+ * ETF 持有人结构「水位图」
+ * - 每日真实数据：总份额（hist-shares，交易所披露）
+ * - 持有人结构比例：基金半年报 / 年报（天天基金 F10），只在披露日显示，不插值、不推算
+ * - 周期：日 / 周 / 月 / 季 / 年（取每期最后一个交易日），支持缩放
  */
 interface Props {
   ver?: string;
@@ -34,27 +30,34 @@ const { ver = String(Date.now()) } = Astro.props;
   </div>
   <div class="hld__chart" data-chart><div class="hld__loading">加载中…</div></div>
   <p class="hld__note">
-    水位高度为总份额，堆叠层 = 机构 / 个人 / 内部持有份额。总份额为交易所每日披露；
-    三档比例来自基金半年报 / 年报，半年之间的日子按线性插值；
-    最后一个披露日之后：个人 / 内部份额按披露值固定（二级市场买卖不改变份额），机构份额 = 当日总份额 − 个人 − 内部（一级市场申赎计入机构）。
+    水位 = 基金总份额（交易所每日披露，真实数据）。圆点 = 基金半年报 / 年报披露持有人结构的日子，悬停查看当期的机构 / 个人 / 内部比例；两次披露之间不插值、不推算。
   </p>
+  <div class="hld__tablewrap">
+    <table class="hld__table">
+      <thead>
+        <tr><th>披露日</th><th class="num">机构</th><th class="num">个人</th><th class="num">内部</th><th class="num">总份额（亿份）</th></tr>
+      </thead>
+      <tbody data-tbody></tbody>
+    </table>
+  </div>
 </section>
 
 <script>
   import * as echarts from 'echarts/core';
-  import { LineChart } from 'echarts/charts';
-  import { GridComponent, TooltipComponent, LegendComponent, DataZoomComponent } from 'echarts/components';
+  import { LineChart, ScatterChart } from 'echarts/charts';
+  import { GridComponent, TooltipComponent, DataZoomComponent } from 'echarts/components';
   import { CanvasRenderer } from 'echarts/renderers';
 
-  echarts.use([LineChart, GridComponent, TooltipComponent, LegendComponent, DataZoomComponent, CanvasRenderer]);
+  echarts.use([LineChart, ScatterChart, GridComponent, TooltipComponent, DataZoomComponent, CanvasRenderer]);
 
   const root = document.querySelector<HTMLElement>('[data-holders]');
   if (root) {
     const box = root.querySelector<HTMLElement>('[data-chart]')!;
     const sub = root.querySelector<HTMLElement>('[data-sub]')!;
     const listEl = root.querySelector<HTMLElement>('[data-list]')!;
+    const tbody = root.querySelector<HTMLElement>('[data-tbody]')!;
     const tabs = root.querySelectorAll<HTMLButtonElement>('[data-periods] button');
-    const C = { inst: '#2f6fed', indiv: '#e8a23a', internal: '#8b93a1' };
+    const BLUE = '#2f6fed';
 
     let funds: Record<string, any> = {};
     let cur = '';
@@ -73,7 +76,6 @@ const { ver = String(Date.now()) } = Astro.props;
       return d.slice(0, 4);
     }
 
-    /** 按周期取每期最后一个交易日 */
     function aggregate(pts: any[], p: string) {
       const m = new Map<string, any>();
       for (const x of pts) m.set(keyOf(x.d, p), x);
@@ -84,56 +86,63 @@ const { ver = String(Date.now()) } = Astro.props;
       const f = funds[cur];
       if (!f) return;
       const all = f.points || [];
+      const disc: any[] = f.disclosures || [];
+      const lastDisc = disc.length ? disc[disc.length - 1].d : '';
       const pts = aggregate(all, period);
-      sub.textContent = `${f.name}（${cur}）· 最近披露比例 ${f.lastReport} · 共 ${all.length} 个交易日`;
+      sub.textContent = `${f.name}（${cur}）· 日总份额 ${all.length} 天 · 最近披露 ${lastDisc || '—'}`;
+
+      // 披露日 → 当日（或之前最近一个交易日）的份额，用于打点
+      const discByDay = new Map(disc.map((x: any) => [x.d, x]));
+      const marks: any[] = [];
+      for (const x of disc) {
+        const idx = pts.findIndex((p: any) => p.d >= x.d);
+        const hit = idx >= 0 ? pts[idx] : null;
+        if (hit && !marks.find((m) => m.d === hit.d)) marks.push({ ...hit, disc: x, idx: pts.indexOf(hit) });
+      }
+      const markByDay = new Map(marks.map((m) => [m.d, m.disc]));
+
       if (!box.querySelector('[data-ec]')) box.innerHTML = '<div data-ec style="width:100%;height:100%"></div>';
       const el = box.querySelector<HTMLElement>('[data-ec]')!;
       if (chart) chart.dispose();
       chart = echarts.init(el);
 
-      const series = (key: string, name: string, color: string) => ({
-        name,
-        type: 'line',
-        stack: 'amt',
-        smooth: 0.2,
-        symbol: 'none',
-        showSymbol: false,
-        lineStyle: { width: 0.8, color },
-        itemStyle: { color },
-        areaStyle: { color, opacity: 0.86 },
-        emphasis: { focus: 'series' },
-        data: pts.map((p: any) => p[key]),
-      });
-
-      const flagText: Record<string, string> = { disc: '披露日', interp: '插值', est: '推算（申赎计入机构）', extrap: '沿用首期披露' };
-
       const opts: any = {
         animationDuration: 400,
-        grid: { left: 48, right: 20, top: 34, bottom: 74 },
-        legend: {
-          top: 2,
-          left: 0,
-          itemWidth: 12,
-          itemHeight: 8,
-          textStyle: { fontSize: 12, color: '#6b7688' },
-          data: ['机构', '个人', '内部'],
-        },
+        grid: { left: 50, right: 20, top: 24, bottom: 74 },
         tooltip: {
           trigger: 'axis',
           axisPointer: { type: 'line', lineStyle: { color: '#c9ced6', type: 'dashed' } },
           formatter: (arr: any[]) => {
-            const p = arr[0]?.data;
+            const i = arr[0]?.dataIndex;
+            const p = pts[i];
             if (!p) return '';
-            const total = p.inst + p.indiv + p.internal;
-            return (
-              `<b>${p.d}</b> <span style="color:#8b93a1">· ${flagText[p.f] || ''}</span><br/>` +
-              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${C.inst};margin-right:6px"></span>机构　<b>${p.inst.toFixed(2)}</b> 亿份（${p.pi.toFixed(2)}%）<br/>` +
-              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${C.indiv};margin-right:6px"></span>个人　<b>${p.indiv.toFixed(2)}</b> 亿份（${p.pv.toFixed(2)}%）<br/>` +
-              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${C.internal};margin-right:6px"></span>内部　<b>${p.internal.toFixed(2)}</b> 亿份（${p.pn.toFixed(2)}%）<br/>` +
-              `总份额　<b>${total.toFixed(2)}</b> 亿份`
-            );
+            let s = `<b>${p.d}</b><br/><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${BLUE};margin-right:6px"></span>总份额　<b>${Number(p.shares).toFixed(2)}</b> 亿份`;
+            const dd = markByDay.get(p.d);
+            if (dd) {
+              s += `<br/><span style="color:#8b93a1">— ${dd.d} 披露持有人结构 —</span><br/>` +
+                `机构　<b>${dd.inst.toFixed(2)}%</b>（${((Number(dd.shares) * dd.inst) / 100).toFixed(2)} 亿份）<br/>` +
+                `个人　<b>${dd.indiv.toFixed(2)}%</b>（${((Number(dd.shares) * dd.indiv) / 100).toFixed(2)} 亿份）<br/>` +
+                `内部　<b>${dd.internal.toFixed(2)}%</b>（${((Number(dd.shares) * dd.internal) / 100).toFixed(2)} 亿份）`;
+            }
+            return s;
           },
         },
+        dataZoom: [
+          { type: 'inside', xAxisIndex: 0, filterMode: 'none', start: period === 'day' ? 70 : 0, end: 100 },
+          {
+            type: 'slider',
+            xAxisIndex: 0,
+            height: 16,
+            bottom: 10,
+            filterMode: 'none',
+            start: period === 'day' ? 70 : 0,
+            end: 100,
+            borderColor: '#d9dde4',
+            fillerColor: 'rgba(47,111,237,0.12)',
+            handleStyle: { color: BLUE },
+            textStyle: { fontSize: 10, color: '#8b93a1' },
+          },
+        ],
         xAxis: {
           type: 'category',
           data: pts.map((p: any) => p.d),
@@ -147,50 +156,47 @@ const { ver = String(Date.now()) } = Astro.props;
             formatter: (v: string) => (period === 'day' || period === 'week' ? v.slice(2, 7) : v.slice(0, 7)),
           },
         },
-        yAxis: [
+        yAxis: {
+          type: 'value',
+          min: 0,
+          name: '亿份',
+          nameTextStyle: { fontSize: 11, color: '#8b93a1', padding: [0, 0, 0, -30] },
+          axisLabel: { fontSize: 11, color: '#8b93a1' },
+          splitLine: { lineStyle: { color: '#eef1f5' } },
+        },
+        series: [
           {
-            type: 'value',
-            min: 0,
-            axisLabel: { formatter: '{value}', fontSize: 11, color: '#8b93a1' },
-            name: '亿份',
-            nameTextStyle: { fontSize: 11, color: '#8b93a1', padding: [0, 0, 0, -30] },
-            splitLine: { lineStyle: { color: '#eef1f5' } },
+            name: '总份额',
+            type: 'line',
+            smooth: 0.2,
+            symbol: 'none',
+            showSymbol: false,
+            lineStyle: { width: 1.4, color: BLUE },
+            itemStyle: { color: BLUE },
+            areaStyle: { color: BLUE, opacity: 0.85 },
+            data: pts.map((p: any) => p.shares),
+          },
+          {
+            name: '披露日',
+            type: 'scatter',
+            symbol: 'circle',
+            symbolSize: 7,
+            itemStyle: { color: '#fff', borderColor: '#1f4fd8', borderWidth: 2 },
+            z: 10,
+            data: marks.map((m) => [m.idx, m.shares]),
           },
         ],
-        series: [series('inst', '机构', C.inst), series('indiv', '个人', C.indiv), series('internal', '内部', C.internal)],
       };
-      // 伸缩：鼠标滚轮 / 拖动滑块缩放，双击或拖两端还原
-      opts.dataZoom = [
-        { type: 'inside', xAxisIndex: 0, filterMode: 'none', start: period === 'day' ? 70 : 0, end: 100 },
-        {
-          type: 'slider',
-          xAxisIndex: 0,
-          height: 16,
-          bottom: 10,
-          filterMode: 'none',
-          start: period === 'day' ? 70 : 0,
-          end: 100,
-          borderColor: '#d9dde4',
-          fillerColor: 'rgba(47,111,237,0.12)',
-          handleStyle: { color: '#2f6fed' },
-          textStyle: { fontSize: 10, color: '#8b93a1' },
-        },
-      ];
-      // 最后一个披露日之后没有公布比例，这一段底色标灰并注明「沿用最近披露比例」
-      const lastIdx = pts.findIndex((p: any) => p.d === f.lastReport);
-      if (lastIdx >= 0 && lastIdx < pts.length - 1) {
-        opts.series[0].markArea = {
-          silent: true,
-          itemStyle: { color: 'rgba(139,147,161,0.10)' },
-          label: { show: true, position: 'insideTop', fontSize: 11, color: '#8b93a1', formatter: '未披露 · 按日份额推算（申赎计入机构）' },
-          data: [[{ xAxis: f.lastReport }, { xAxis: pts[pts.length - 1].d }]],
-        };
-      }
-      // 把整行数据挂到 data 上供 tooltip 用
-      for (const s of opts.series) {
-        s.data = pts.map((p: any) => ({ value: p[s.name === '机构' ? 'inst' : s.name === '个人' ? 'indiv' : 'internal'], ...p }));
-      }
       chart.setOption(opts, true);
+
+      // 披露表（倒序）
+      tbody.innerHTML = [...disc]
+        .reverse()
+        .map(
+          (x: any) =>
+            `<tr><td>${x.d}</td><td class="num">${x.inst.toFixed(2)}%</td><td class="num">${x.indiv.toFixed(2)}%</td><td class="num">${x.internal.toFixed(2)}%</td><td class="num">${x.shares.toFixed(2)}</td></tr>`
+        )
+        .join('');
     }
 
     window.addEventListener('resize', () => chart && chart.resize());
@@ -301,10 +307,41 @@ const { ver = String(Date.now()) } = Astro.props;
     font-size: 13px;
   }
   .hld .hld__note {
-    margin: 8px 0 0;
+    margin: 8px 0 12px;
     font-size: 12px;
     color: var(--muted);
     line-height: 1.6;
+  }
+  .hld .hld__tablewrap {
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    overflow: auto;
+    max-height: 300px;
+  }
+  .hld .hld__table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .hld .hld__table th {
+    position: sticky;
+    top: 0;
+    background: var(--card, #fff);
+    text-align: left;
+    font-weight: 500;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .hld .hld__table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--hairline);
+    white-space: nowrap;
+  }
+  .hld .hld__table .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
   @media (max-width: 560px) {
     .hld .hld__chart {

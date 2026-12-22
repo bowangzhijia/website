@@ -119,79 +119,28 @@ function loadDailyShares(code) {
     }
     for (const [d, row] of Object.entries(j.data || {})) {
       const v = row[code];
-      if (v) out.push({ d, shares: v / 1e8 }); // 亿份
+      if (v) out.push([d, v / 1e8]);
     }
   }
-  // 同一天可能出现在多个月份文件里（跨月补录），按日期去重，后者覆盖
-  const m = new Map();
-  for (const x of out) m.set(x.d, x.shares);
-  return [...m.entries()].map(([d, shares]) => ({ d, shares })).sort((a, b) => a.d.localeCompare(b.d));
+  const m = new Map(out);
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([d, shares]) => ({ d, shares: +shares.toFixed(2) }));
 }
 
 const funds = {};
 for (const code of codes) {
   process.stdout.write(`持有人结构 ${code} … `);
-  const rows = await fetchHolder(code);
   const daily = loadDailyShares(code);
-  const disc = new Map(rows.map((r) => [r.d, r]));
-  const points = [];
-  for (const { d, shares } of daily) {
-    let ratio;
-    let flag = 'interp'; // disc=披露日, interp=相邻披露线性插值, est=披露日之后按日份额变动推算
-    let estAmt = null;
-    if (disc.has(d)) {
-      ratio = disc.get(d);
-      flag = 'disc';
-    } else if (d < rows[0].d) {
-      ratio = rows[0];
-      flag = 'extrap';
-    } else if (d > rows[rows.length - 1].d) {
-      // 披露日之后：ETF 份额只能通过一级市场申赎变化，申赎方是机构（及联接基金/做市商等），
-      // 个人只能在二级市场买卖、不改变总份额。
-      // 所以：个人 / 内部 份额保持在披露日的值不变，机构份额 = 当日总份额 − 个人 − 内部。
-      const rep = rows[rows.length - 1];
-      const repTotal = daily.find((x) => x.d === rep.d)?.shares ?? 0;
-      void repTotal;
-      if (!estAmt) {
-        const t = (rep.total ?? (rep.inst + rep.indiv + rep.internal)) || 0;
-        estAmt = {
-          indivFixed: (t * rep.indiv) / 100,
-          internalFixed: (t * rep.internal) / 100,
-        };
-      }
-      const inst = Math.max(0, shares - estAmt.indivFixed - estAmt.internalFixed);
-      ratio = {
-        inst: (inst / shares) * 100,
-        indiv: (estAmt.indivFixed / shares) * 100,
-        internal: (estAmt.internalFixed / shares) * 100,
-        estAmt,
-      };
-      flag = 'est';
-    } else {
-      const prev = [...rows].reverse().find((r) => r.d < d);
-      const next = rows.find((r) => r.d > d);
-      const t = (Date.parse(d) - Date.parse(prev.d)) / (Date.parse(next.d) - Date.parse(prev.d));
-      const lerp = (a, b) => a + (b - a) * t;
-      ratio = { inst: lerp(prev.inst, next.inst), indiv: lerp(prev.indiv, next.indiv), internal: lerp(prev.internal, next.internal) };
-    }
-    const inst = ratio.estAmt ? Math.max(0, shares - ratio.estAmt.indivFixed - ratio.estAmt.internalFixed) : (shares * ratio.inst) / 100;
-    const indiv = ratio.estAmt ? ratio.estAmt.indivFixed : (shares * ratio.indiv) / 100;
-    const internal = ratio.estAmt ? ratio.estAmt.internalFixed : (shares * ratio.internal) / 100;
-    points.push({
-      d,
-      inst: +inst.toFixed(2),
-      indiv: +indiv.toFixed(2),
-      internal: +internal.toFixed(2),
-      shares: +shares.toFixed(2),
-      pi: +ratio.inst.toFixed(2),
-      pv: +ratio.indiv.toFixed(2),
-      pn: +ratio.internal.toFixed(2),
-      f: flag,
-    });
-  }
-  console.log(`披露 ${rows.length} 期 | 日份额 ${daily.length} 天${daily.length ? '（' + daily[0].d + ' ~ ' + daily[daily.length - 1].d + '）' : ''}`);
-  if (rows.length) funds[code] = { name: names[code] || code, lastReport: rows[rows.length - 1].d, points };
-  await sleep(250);
+  const rows = await fetchHolder(code).catch(() => []);
+  const disclosures = rows.map((r) => ({
+    d: r.d,
+    inst: r.inst,
+    indiv: r.indiv,
+    internal: r.internal,
+    shares: r.shares,
+  }));
+  console.log(`日份额 ${daily.length} 天 | 披露 ${disclosures.length} 期`);
+  if (daily.length) funds[code] = { name: names[code] || code, points: daily, disclosures };
+  await sleep(200);
 }
 
 const out = { updated: new Date().toISOString(), funds };
