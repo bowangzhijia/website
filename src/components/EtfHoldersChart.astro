@@ -16,6 +16,7 @@ const { ver = String(Date.now()) } = Astro.props;
     <div>
       <h2 class="hld__h">持有人结构 · 水位图</h2>
       <p class="hld__sub" data-sub>沪深300ETF华泰柏瑞（510300）</p>
+      <div class="hld__level" data-level></div>
     </div>
     <div class="hld__ctl">
       <div class="hld__seg" data-list></div>
@@ -30,7 +31,7 @@ const { ver = String(Date.now()) } = Astro.props;
   </div>
   <div class="hld__chart" data-chart><div class="hld__loading">加载中…</div></div>
   <p class="hld__note">
-    水位 = 基金总份额（交易所每日披露，真实数据）。圆点 = 基金半年报 / 年报披露持有人结构的日子，悬停查看当期的机构 / 个人 / 内部比例；两次披露之间不插值、不推算。
+    水位 = 基金总份额（交易所每日披露，真实数据；如有份额折算按前复权换算成当前口径）。水位百分比 = 当前 ÷ 历史最高。圆点 = 基金半年报 / 年报披露持有人结构的日子，悬停查看当期的机构 / 个人 / 内部比例；两次披露之间不插值、不推算。
   </p>
   <div class="hld__tablewrap">
     <table class="hld__table">
@@ -57,6 +58,7 @@ const { ver = String(Date.now()) } = Astro.props;
     const listEl = root.querySelector<HTMLElement>('[data-list]')!;
     const tbody = root.querySelector<HTMLElement>('[data-tbody]')!;
     const tabs = root.querySelectorAll<HTMLButtonElement>('[data-periods] button');
+    const levelEl = root.querySelector<HTMLElement>('[data-level]')!;
     const BLUE = '#2f6fed';
 
     let funds: Record<string, any> = {};
@@ -87,9 +89,20 @@ const { ver = String(Date.now()) } = Astro.props;
       if (!f) return;
       const all = f.points || [];
       const disc: any[] = f.disclosures || [];
+      const splits: any[] = f.splits || [];
       const lastDisc = disc.length ? disc[disc.length - 1].d : '';
       const pts = aggregate(all, period);
       sub.textContent = `${f.name}（${cur}）· 日总份额 ${all.length} 天 · 最近披露 ${lastDisc || '—'}`;
+
+      // 水位百分比：当前复权份额 ÷ 历史最高复权份额
+      let maxP = all[0];
+      for (const p of all) if (p.adj > maxP.adj) maxP = p;
+      const lastP = all[all.length - 1];
+      const lvl = maxP.adj > 0 ? (lastP.adj / maxP.adj) * 100 : 0;
+      levelEl.innerHTML =
+        `<span class="hld__lvtxt">水位 <b>${lvl.toFixed(1)}%</b></span>` +
+        `<span class="hld__bar"><i style="width:${Math.min(100, lvl).toFixed(1)}%"></i></span>` +
+        `<span class="hld__lvmeta">当前 ${lastP.adj.toFixed(2)} / 历史最高 ${maxP.adj.toFixed(2)} 亿份（${maxP.d}）${splits.length ? ' · 已前复权' : ''}</span>`;
 
       // 披露日 → 当日（或之前最近一个交易日）的份额，用于打点
       const discByDay = new Map(disc.map((x: any) => [x.d, x]));
@@ -116,7 +129,8 @@ const { ver = String(Date.now()) } = Astro.props;
             const i = arr[0]?.dataIndex;
             const p = pts[i];
             if (!p) return '';
-            let s = `<b>${p.d}</b><br/><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${BLUE};margin-right:6px"></span>总份额　<b>${Number(p.shares).toFixed(2)}</b> 亿份`;
+            let s = `<b>${p.d}</b><br/><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${BLUE};margin-right:6px"></span>总份额　<b>${Number(p.adj).toFixed(2)}</b> 亿份` +
+              (p.factor && p.factor !== 1 ? `<br/><span style="color:#8b93a1">（原始 ${Number(p.shares).toFixed(2)} 亿份 × 复权因子 ${p.factor}）</span>` : '');
             const dd = markByDay.get(p.d);
             if (dd) {
               s += `<br/><span style="color:#8b93a1">— ${dd.d} 披露持有人结构 —</span><br/>` +
@@ -174,7 +188,32 @@ const { ver = String(Date.now()) } = Astro.props;
             lineStyle: { width: 1.4, color: BLUE },
             itemStyle: { color: BLUE },
             areaStyle: { color: BLUE, opacity: 0.85 },
-            data: pts.map((p: any) => p.shares),
+            data: pts.map((p: any) => p.adj),
+            markLine: {
+              silent: true,
+              symbol: 'none',
+              animation: false,
+              data: [
+                ...(lvl < 99.95 || true
+                  ? [
+                      {
+                        yAxis: maxP.adj,
+                        lineStyle: { color: '#8b93a1', type: 'dashed', width: 1 },
+                        label: { formatter: `历史最高 ${maxP.adj.toFixed(2)}`, position: 'insideEndTop', fontSize: 11, color: '#8b93a1' },
+                      },
+                    ]
+                  : []),
+                ...splits.map((sp: any) => {
+                  const idx = pts.findIndex((p: any) => p.d >= sp.d);
+                  if (idx < 0) return null;
+                  return {
+                    xAxis: pts[idx].d,
+                    lineStyle: { color: '#e8a23a', type: 'solid', width: 1 },
+                    label: { formatter: `1:${sp.ratio} 拆分`, position: 'insideEndTop', fontSize: 11, color: '#e8a23a' },
+                  };
+                }).filter(Boolean),
+              ],
+            },
           },
           {
             name: '披露日',
@@ -183,7 +222,7 @@ const { ver = String(Date.now()) } = Astro.props;
             symbolSize: 7,
             itemStyle: { color: '#fff', borderColor: '#1f4fd8', borderWidth: 2 },
             z: 10,
-            data: marks.map((m) => [m.idx, m.shares]),
+            data: marks.map((m) => [m.idx, m.adj]),
           },
         ],
       };
@@ -253,6 +292,36 @@ const { ver = String(Date.now()) } = Astro.props;
     margin: 0;
     font-size: 12.5px;
     color: var(--muted);
+  }
+  .hld .hld__level {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .hld .hld__level b {
+    color: var(--text, inherit);
+    font-size: 15px;
+  }
+  .hld .hld__bar {
+    display: inline-block;
+    width: 120px;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(139, 147, 161, 0.25);
+    overflow: hidden;
+  }
+  .hld .hld__bar i {
+    display: block;
+    height: 100%;
+    background: #2f6fed;
+    border-radius: 3px;
+  }
+  .hld .hld__lvmeta {
+    font-size: 12px;
   }
   .hld .hld__ctl {
     display: flex;

@@ -8,9 +8,10 @@
  * 用法：node scripts/etf-holders.mjs            # 默认基金
  *       node scripts/etf-holders.mjs 510300 159919
  */
-import { writeFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { splitWindow } from './lib/split-window.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'src', 'data', 'etf-share', 'holders.json');
@@ -126,10 +127,69 @@ function loadDailyShares(code) {
   return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([d, shares]) => ({ d, shares: +shares.toFixed(2) }));
 }
 
+/** 检测份额折算（拆分/合并）事件：折算是真事件还是被误判？ */
+function detectSplits(code, daily) {
+  if (typeof readFileSync !== 'function') return [];
+  const navFile = join(ROOT, 'scripts', '.nav-cache', `${code}.json`);
+  if (!existsSync(navFile)) return [];
+  const navRaw = JSON.parse(readFileSync(navFile, 'utf8'));
+  const navMap = new Map(Object.entries(navRaw).filter(([k]) => k !== '__fetchedAt'));
+  const sMap = new Map(daily.map((x) => [x.d, x.shares]));
+  const dates = daily.map((x) => x.d);
+  const flagged = splitWindow(navMap, sMap, dates);
+  const ann = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'etf-share', 'ann-splits.json'), 'utf8')).codes || {};
+  const annList = ann[code] || [];
+  const NICE = [0.25, 0.5, 0.667, 0.75, 0.8, 1.2, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+  const out = [];
+  for (const d of flagged) {
+    const i = dates.indexOf(d);
+    if (i <= 0) continue;
+    const pd = dates[i - 1];
+    const n1 = navMap.get(d);
+    const n0 = navMap.get(pd);
+    const s1 = sMap.get(d);
+    const s0 = sMap.get(pd);
+    if (!n1 || !n0 || !s1 || !s0) continue;
+    const rs = s1 / s0;
+    const rn = n0 / n1;
+    const annNear = annList.some((a) => Math.abs(Date.parse(a.d) - Date.parse(d)) <= 20 * 864e5);
+    // 没有公告时要求非常强的特征（份额和净值都大比例反向变动），过滤 2015-01-20 那类净值波动误报
+    const strong = Math.abs(rs - 1) > 0.25 && Math.abs(rn - 1) > 0.25 && Math.abs(rs / rn - 1) < 0.15;
+    if (!annNear && !strong) continue;
+    let ratio = rn;
+    let best = 0;
+    let bd = 1e9;
+    for (const x of NICE) {
+      const dist = Math.abs(rn - x) / x;
+      if (dist < bd) {
+        bd = dist;
+        best = x;
+      }
+    }
+    if (bd <= 0.08) ratio = best;
+    else ratio = Math.round(rn * 100) / 100;
+    out.push({ d, ratio, sharesBefore: +s0.toFixed(2), sharesAfter: +s1.toFixed(2), navBefore: n0, navAfter: n1 });
+  }
+  return out;
+}
+
+/** 前复权（以最新口径为基准）：折算日之前的历史份额 × 折算比例（多次折算累乘） */
+function applyForwardAdj(daily, splits) {
+  const sorted = [...splits].sort((a, b) => a.d.localeCompare(b.d));
+  return daily.map((p) => {
+    let factor = 1;
+    for (const sp of sorted) if (sp.d > p.d) factor *= sp.ratio; // 该日之后发生的折算
+    factor = Math.round(factor * 1e6) / 1e6;
+    return { ...p, factor, adj: +(p.shares * factor).toFixed(2) };
+  });
+}
+
 const funds = {};
 for (const code of codes) {
   process.stdout.write(`持有人结构 ${code} … `);
-  const daily = loadDailyShares(code);
+  const dailyRaw = loadDailyShares(code);
+  const splits = detectSplits(code, dailyRaw);
+  const daily = applyForwardAdj(dailyRaw, splits);
   const rows = await fetchHolder(code).catch(() => []);
   const disclosures = rows.map((r) => ({
     d: r.d,
@@ -138,8 +198,8 @@ for (const code of codes) {
     internal: r.internal,
     shares: r.shares,
   }));
-  console.log(`日份额 ${daily.length} 天 | 披露 ${disclosures.length} 期`);
-  if (daily.length) funds[code] = { name: names[code] || code, points: daily, disclosures };
+  console.log(`日份额 ${daily.length} 天 | 披露 ${disclosures.length} 期 | 折算 ${splits.length} 次${splits.length ? '（' + splits.map((x) => x.d + ' 1:' + x.ratio).join('，') + '）' : ''}`);
+  if (daily.length) funds[code] = { name: names[code] || code, points: daily, disclosures, splits };
   await sleep(200);
 }
 
