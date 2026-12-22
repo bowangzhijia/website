@@ -20,9 +20,9 @@ const { ver = String(Date.now()) } = Astro.props;
     <div class="hld__ctl">
       <div class="hld__seg" data-list></div>
       <div class="hld__periods" data-periods>
-        <button class="hld__p" type="button" data-p="day" aria-pressed="false">日</button>
+        <button class="hld__p" type="button" data-p="day" aria-pressed="true">日</button>
         <button class="hld__p" type="button" data-p="week" aria-pressed="false">周</button>
-        <button class="hld__p" type="button" data-p="month" aria-pressed="true">月</button>
+        <button class="hld__p" type="button" data-p="month" aria-pressed="false">月</button>
         <button class="hld__p" type="button" data-p="quarter" aria-pressed="false">季</button>
         <button class="hld__p" type="button" data-p="year" aria-pressed="false">年</button>
       </div>
@@ -61,7 +61,7 @@ const { ver = String(Date.now()) } = Astro.props;
 
     let funds: Record<string, any> = {};
     let cur = '';
-    let period = 'month';
+    let period = 'day';
     let chart: any = null;
 
     function keyOf(d: string, p: string) {
