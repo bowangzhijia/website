@@ -8,7 +8,7 @@
  * 用法：node scripts/etf-holders.mjs            # 默认基金
  *       node scripts/etf-holders.mjs 510300 159919
  */
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -106,12 +106,70 @@ function buildPoints(rows) {
   return out;
 }
 
+function loadDailyShares(code) {
+  const dir = join(ROOT, 'src', 'data', 'etf-share', 'hist-shares');
+  const out = [];
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.json') || f === 'progress.json') continue;
+    let j;
+    try {
+      j = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+    } catch {
+      continue;
+    }
+    for (const [d, row] of Object.entries(j.data || {})) {
+      const v = row[code];
+      if (v) out.push({ d, shares: v / 1e8 }); // 亿份
+    }
+  }
+  // 同一天可能出现在多个月份文件里（跨月补录），按日期去重，后者覆盖
+  const m = new Map();
+  for (const x of out) m.set(x.d, x.shares);
+  return [...m.entries()].map(([d, shares]) => ({ d, shares })).sort((a, b) => a.d.localeCompare(b.d));
+}
+
 const funds = {};
 for (const code of codes) {
   process.stdout.write(`持有人结构 ${code} … `);
   const rows = await fetchHolder(code);
-  const points = buildPoints(rows);
-  console.log(`${rows.length} 期披露 → 补成 ${points.length} 个季度`);
+  const daily = loadDailyShares(code);
+  const disc = new Map(rows.map((r) => [r.d, r]));
+  const points = [];
+  for (const { d, shares } of daily) {
+    let ratio;
+    let flag = 'interp'; // 1=披露日, 2=插值, 3=沿用最近披露(之后未披露)
+    if (disc.has(d)) {
+      ratio = disc.get(d);
+      flag = 'disc';
+    } else if (d < rows[0].d) {
+      ratio = rows[0];
+      flag = 'extrap';
+    } else if (d > rows[rows.length - 1].d) {
+      ratio = rows[rows.length - 1];
+      flag = 'extrap';
+    } else {
+      const prev = [...rows].reverse().find((r) => r.d < d);
+      const next = rows.find((r) => r.d > d);
+      const t = (Date.parse(d) - Date.parse(prev.d)) / (Date.parse(next.d) - Date.parse(prev.d));
+      const lerp = (a, b) => a + (b - a) * t;
+      ratio = { inst: lerp(prev.inst, next.inst), indiv: lerp(prev.indiv, next.indiv), internal: lerp(prev.internal, next.internal) };
+    }
+    const inst = (shares * ratio.inst) / 100;
+    const indiv = (shares * ratio.indiv) / 100;
+    const internal = (shares * ratio.internal) / 100;
+    points.push({
+      d,
+      inst: +inst.toFixed(2),
+      indiv: +indiv.toFixed(2),
+      internal: +internal.toFixed(2),
+      shares: +shares.toFixed(2),
+      pi: +ratio.inst.toFixed(2),
+      pv: +ratio.indiv.toFixed(2),
+      pn: +ratio.internal.toFixed(2),
+      f: flag,
+    });
+  }
+  console.log(`披露 ${rows.length} 期 | 日份额 ${daily.length} 天${daily.length ? '（' + daily[0].d + ' ~ ' + daily[daily.length - 1].d + '）' : ''}`);
   if (rows.length) funds[code] = { name: names[code] || code, lastReport: rows[rows.length - 1].d, points };
   await sleep(250);
 }
