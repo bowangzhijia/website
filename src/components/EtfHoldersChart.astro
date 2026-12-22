@@ -1,0 +1,252 @@
+---
+/**
+ * ETF 持有人结构「水位图」
+ * - 来源：基金半年报 / 年报（天天基金 F10 持有人结构）
+ * - 季度缺口：相邻披露点线性插值补齐（图上浅色虚线 / 空心点）
+ * - 最新披露之后不编造，留白
+ */
+interface Props {
+  ver?: string;
+}
+const { ver = String(Date.now()) } = Astro.props;
+---
+
+<section class="hld" data-holders data-ver={ver}>
+  <div class="hld__head">
+    <div>
+      <h2 class="hld__h">持有人结构 · 水位图</h2>
+      <p class="hld__sub" data-sub>沪深300ETF华泰柏瑞（510300）</p>
+    </div>
+    <div class="hld__seg" data-list></div>
+  </div>
+  <div class="hld__chart" data-chart><div class="hld__loading">加载中…</div></div>
+  <p class="hld__note">
+    数据来自基金半年报 / 年报披露（机构 / 个人 / 内部持有比例）。两次披露之间的季度按线性插值补齐（虚线 + 空心点）；
+    最新披露日之后尚未披露，不补数。
+  </p>
+</section>
+
+<script>
+  import * as echarts from 'echarts/core';
+  import { LineChart, ScatterChart } from 'echarts/charts';
+  import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components';
+  import { CanvasRenderer } from 'echarts/renderers';
+
+  echarts.use([LineChart, ScatterChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
+
+  const root = document.querySelector<HTMLElement>('[data-holders]');
+  if (root) {
+    const box = root.querySelector<HTMLElement>('[data-chart]')!;
+    const sub = root.querySelector<HTMLElement>('[data-sub]')!;
+    const listEl = root.querySelector<HTMLElement>('[data-list]')!;
+    const COLORS = { inst: '#2f6fed', indiv: '#e8a23a', internal: '#8b93a1', shares: '#2e9e6b' };
+
+    let funds: Record<string, any> = {};
+    let cur = '';
+    let chart: any = null;
+
+    function render() {
+      const f = funds[cur];
+      if (!f) return;
+      const pts = f.points || [];
+      sub.textContent = `${f.name}（${cur}）· 最新披露 ${f.lastReport}`;
+      if (!box.querySelector('[data-ec]')) box.innerHTML = '<div data-ec style="width:100%;height:100%"></div>';
+      const el = box.querySelector<HTMLElement>('[data-ec]')!;
+      if (!chart) chart = echarts.init(el);
+      else chart.dispose(), (chart = echarts.init(el));
+
+      const dates = pts.map((p: any) => p.d);
+      const mk = (key: string, name: string, color: string, key2?: string) => ({
+        name,
+        type: 'line',
+        stack: key2 ? undefined : 'pct',
+        smooth: 0.25,
+        symbol: 'none',
+        showSymbol: false,
+        lineStyle: { width: 1.2, color, type: key2 ? 'dashed' : 'solid' },
+        itemStyle: { color },
+        areaStyle: key2 ? undefined : { color, opacity: 0.82 },
+        emphasis: { focus: 'series' },
+        yAxisIndex: key2 ? 1 : 0,
+        data: pts.map((p: any) => p[key]),
+      });
+
+      const opts = {
+        animationDuration: 500,
+        grid: { left: 42, right: 46, top: 34, bottom: 46 },
+        legend: {
+          top: 0,
+          left: 0,
+          itemWidth: 12,
+          itemHeight: 8,
+          textStyle: { fontSize: 12, color: '#6b7688' },
+          data: ['机构', '个人', '内部', '总份额（右轴）'],
+        },
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'line', lineStyle: { color: '#c9ced6', type: 'dashed' } },
+          formatter: (arr: any[]) => {
+            const i = arr[0].dataIndex;
+            const p = pts[i];
+            const tag = p.f ? '披露值' : '插值';
+            return (
+              `<b>${p.d}</b> <span style="color:#8b93a1">· ${tag}</span><br/>` +
+              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS.inst};margin-right:6px"></span>机构　${p.inst.toFixed(2)}%<br/>` +
+              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS.indiv};margin-right:6px"></span>个人　${p.indiv.toFixed(2)}%<br/>` +
+              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${COLORS.internal};margin-right:6px"></span>内部　${p.internal.toFixed(2)}%<br/>` +
+              `<span style="color:${COLORS.shares}">总份额　${p.shares.toFixed(2)} 亿份</span>`
+            );
+          },
+        },
+        xAxis: {
+          type: 'category',
+          data: dates,
+          boundaryGap: false,
+          axisLine: { lineStyle: { color: '#d9dde4' } },
+          axisTick: { show: false },
+          axisLabel: { fontSize: 11, color: '#8b93a1', formatter: (v: string) => v.slice(0, 4) + (v.slice(5, 7) === '06' ? '' : '') },
+        },
+        yAxis: [
+          {
+            type: 'value',
+            min: 0,
+            max: 100,
+            interval: 25,
+            axisLabel: { formatter: '{value}%', fontSize: 11, color: '#8b93a1' },
+            splitLine: { lineStyle: { color: '#eef1f5' } },
+          },
+          {
+            type: 'value',
+            min: 0,
+            axisLabel: { fontSize: 11, color: COLORS.shares },
+            splitLine: { show: false },
+          },
+        ],
+        series: [
+          mk('inst', '机构', COLORS.inst),
+          mk('indiv', '个人', COLORS.indiv),
+          mk('internal', '内部', COLORS.internal),
+          {
+            name: '总份额（右轴）',
+            type: 'line',
+            yAxisIndex: 1,
+            smooth: 0.25,
+            symbol: 'none',
+            lineStyle: { width: 1.4, color: COLORS.shares, type: 'dashed' },
+            itemStyle: { color: COLORS.shares },
+            data: pts.map((p: any) => p.shares),
+          },
+          ...(['inst', 'indiv', 'internal'].map((k, idx) => ({
+            name: '披露点',
+            type: 'scatter',
+            symbolSize: 5,
+            itemStyle: { color: '#fff', borderColor: [COLORS.inst, COLORS.indiv, COLORS.internal][idx], borderWidth: 1.6 },
+            z: 5,
+            showInLegend: false,
+            data: pts.map((p: any, i: number) => {
+              if (!p.f) return null;
+              const base = (k === 'inst' ? 0 : k === 'indiv' ? p.inst : p.inst + p.indiv) + p[k] / 2;
+              return [i, base];
+            }),
+          })) as any),
+        ],
+      } as any;
+      chart.setOption(opts, true);
+    }
+
+    window.addEventListener('resize', () => chart && chart.resize());
+    fetch(`/data/etf-share/holders.json?v=${root.dataset.ver}`)
+      .then((r) => r.json())
+      .then((j) => {
+        funds = j.funds || {};
+        const ids = Object.keys(funds);
+        if (!ids.length) return;
+        cur = ids.includes('510300') ? '510300' : ids[0];
+        listEl.innerHTML = ids
+          .map((id) => `<button type="button" class="hld__btn${id === cur ? ' is-on' : ''}" data-id="${id}" aria-pressed="${id === cur}">${funds[id].name}</button>`)
+          .join('');
+        listEl.querySelectorAll<HTMLButtonElement>('.hld__btn').forEach((b) =>
+          b.addEventListener('click', () => {
+            cur = b.dataset.id!;
+            listEl.querySelectorAll('.hld__btn').forEach((x) => {
+              x.classList.toggle('is-on', x === b);
+              x.setAttribute('aria-pressed', String(x === b));
+            });
+            render();
+          })
+        );
+        render();
+      })
+      .catch(() => {});
+  }
+</script>
+
+<style is:global>
+  .hld {
+    margin: 30px 0 10px;
+  }
+  .hld .hld__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .hld .hld__h {
+    font-size: 17px;
+    margin: 0 0 4px;
+  }
+  .hld .hld__sub {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .hld .hld__seg {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .hld .hld__btn {
+    padding: 4px 10px;
+    border: 1px solid var(--border, var(--hairline));
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  .hld .hld__btn.is-on {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent, #fff);
+    font-weight: 600;
+  }
+  .hld .hld__chart {
+    height: 340px;
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    padding: 12px 8px 4px;
+    background: var(--card, transparent);
+  }
+  .hld .hld__loading {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .hld .hld__note {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  @media (max-width: 560px) {
+    .hld .hld__chart {
+      height: 280px;
+    }
+  }
+</style>

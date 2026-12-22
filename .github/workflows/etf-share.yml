@@ -99,6 +99,7 @@ jobs:
           # 指数市盈率（中证官网，一天更新一次即可；失败不影响主流程）
           node scripts/index-pe.mjs || echo "市盈率抓取失败，沿用昨天数据"
           node scripts/us-pe.mjs || echo "海外市盈率自算失败"
+          node scripts/etf-holders.mjs || echo "持有人结构抓取失败"
 
       - name: 提交
         id: commit

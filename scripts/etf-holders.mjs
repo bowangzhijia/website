@@ -1,0 +1,124 @@
+/**
+ * ETF 持有人结构（机构 / 个人 / 内部 持有比例 + 总份额）
+ *
+ * 来源：天天基金 F10 持有人结构接口（基金半年报 / 年报披露，每半年一次）
+ * 季度缺口：相邻两个披露日之间按线性插值补齐（插值点用虚线/浅色区分）
+ * 最新报告期之后：没有披露，不编造，图上自然留空
+ *
+ * 用法：node scripts/etf-holders.mjs            # 默认基金
+ *       node scripts/etf-holders.mjs 510300 159919
+ */
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = join(ROOT, 'src', 'data', 'etf-share', 'holders.json');
+const PUB = join(ROOT, 'public', 'data', 'etf-share', 'holders.json');
+const UA = 'Mozilla/5.0';
+
+const DEFAULT_CODES = ['510300'];
+const codes = process.argv.slice(2).filter(Boolean).length ? process.argv.slice(2).filter(Boolean) : DEFAULT_CODES;
+const names = {
+  '510300': '沪深300ETF华泰柏瑞',
+  '159919': '沪深300ETF嘉实',
+  '510310': '沪深300ETF易方达',
+  '510330': '沪深300ETF华夏',
+  '510500': '中证500ETF南方',
+  '512100': '中证1000ETF南方',
+  '159915': '创业板ETF易方达',
+  '588000': '科创50ETF华夏',
+  '510050': '上证50ETF华夏',
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function stripHtml(s) {
+  return s.replace(/<[^>]+>/g, '').trim();
+}
+
+async function fetchHolder(code) {
+  const url = `https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=cyrjg&code=${code}&rt=${Math.random()}`;
+  const r = await fetch(url, {
+    headers: { 'User-Agent': UA, Referer: `https://fundf10.eastmoney.com/cyrjg_${code}.html` },
+    signal: AbortSignal.timeout(20000),
+  });
+  const t = await r.text();
+  const m = t.match(/content:"([\s\S]*?)"\s*[,}]/);
+  if (!m) return [];
+  const html = m[1].replace(/\\"/g, '"').replace(/\\'/g, "'");
+  const rows = [];
+  const trRe = /<tr>([\s\S]*?)<\/tr>/g;
+  let mm;
+  while ((mm = trRe.exec(html))) {
+    const tds = [...mm[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => stripHtml(x[1]));
+    if (tds.length < 5) continue;
+    const d = tds[0];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    const num = (v) => parseFloat(v.replace(/[%,]/g, '')) || 0;
+    rows.push({ d, inst: num(tds[1]), indiv: num(tds[2]), internal: num(tds[3]), shares: num(tds[4]) });
+  }
+  rows.sort((a, b) => a.d.localeCompare(b.d));
+  return rows;
+}
+
+/** 生成 [from, to] 之间所有季末日期 */
+function quarterEnds(from, to) {
+  const out = [];
+  let y = +from.slice(0, 4);
+  const qs = ['03-31', '06-30', '09-30', '12-31'];
+  for (; y <= +to.slice(0, 4); y++) {
+    for (const q of qs) {
+      const d = `${y}-${q}`;
+      if (d >= from && d <= to) out.push(d);
+    }
+  }
+  return out;
+}
+
+/** 半年报点 → 补齐季度点（线性插值），f=1 表示披露值，f=0 表示插值 */
+function buildPoints(rows) {
+  if (!rows.length) return [];
+  const map = new Map(rows.map((r) => [r.d, r]));
+  const last = rows[rows.length - 1].d;
+  const all = quarterEnds(rows[0].d, last);
+  const out = [];
+  for (const d of all) {
+    const hit = map.get(d);
+    if (hit) {
+      out.push({ d, inst: +hit.inst.toFixed(2), indiv: +hit.indiv.toFixed(2), internal: +hit.internal.toFixed(2), shares: +hit.shares.toFixed(2), f: 1 });
+      continue;
+    }
+    const prev = [...rows].reverse().find((r) => r.d < d);
+    const next = rows.find((r) => r.d > d);
+    if (!prev || !next) continue;
+    const t = (Date.parse(d) - Date.parse(prev.d)) / (Date.parse(next.d) - Date.parse(prev.d));
+    const lerp = (a, b) => +(a + (b - a) * t).toFixed(2);
+    out.push({
+      d,
+      inst: lerp(prev.inst, next.inst),
+      indiv: lerp(prev.indiv, next.indiv),
+      internal: lerp(prev.internal, next.internal),
+      shares: lerp(prev.shares, next.shares),
+      f: 0,
+    });
+  }
+  return out;
+}
+
+const funds = {};
+for (const code of codes) {
+  process.stdout.write(`持有人结构 ${code} … `);
+  const rows = await fetchHolder(code);
+  const points = buildPoints(rows);
+  console.log(`${rows.length} 期披露 → 补成 ${points.length} 个季度`);
+  if (rows.length) funds[code] = { name: names[code] || code, lastReport: rows[rows.length - 1].d, points };
+  await sleep(250);
+}
+
+const out = { updated: new Date().toISOString(), funds };
+for (const p of [OUT, PUB]) {
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, JSON.stringify(out));
+}
+console.log(`已写入 ${OUT}`);
