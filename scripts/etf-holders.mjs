@@ -56,7 +56,7 @@ async function fetchHolder(code) {
     const d = tds[0];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
     const num = (v) => parseFloat(v.replace(/[%,]/g, '')) || 0;
-    rows.push({ d, inst: num(tds[1]), indiv: num(tds[2]), internal: num(tds[3]), shares: num(tds[4]) });
+    rows.push({ d, inst: num(tds[1]), indiv: num(tds[2]), internal: num(tds[3]), shares: num(tds[4]), total: num(tds[4]) });
   }
   rows.sort((a, b) => a.d.localeCompare(b.d));
   return rows;
@@ -137,7 +137,8 @@ for (const code of codes) {
   const points = [];
   for (const { d, shares } of daily) {
     let ratio;
-    let flag = 'interp'; // 1=披露日, 2=插值, 3=沿用最近披露(之后未披露)
+    let flag = 'interp'; // disc=披露日, interp=相邻披露线性插值, est=披露日之后按日份额变动推算
+    let estAmt = null;
     if (disc.has(d)) {
       ratio = disc.get(d);
       flag = 'disc';
@@ -145,8 +146,27 @@ for (const code of codes) {
       ratio = rows[0];
       flag = 'extrap';
     } else if (d > rows[rows.length - 1].d) {
-      ratio = rows[rows.length - 1];
-      flag = 'extrap';
+      // 披露日之后：ETF 份额只能通过一级市场申赎变化，申赎方是机构（及联接基金/做市商等），
+      // 个人只能在二级市场买卖、不改变总份额。
+      // 所以：个人 / 内部 份额保持在披露日的值不变，机构份额 = 当日总份额 − 个人 − 内部。
+      const rep = rows[rows.length - 1];
+      const repTotal = daily.find((x) => x.d === rep.d)?.shares ?? 0;
+      void repTotal;
+      if (!estAmt) {
+        const t = (rep.total ?? (rep.inst + rep.indiv + rep.internal)) || 0;
+        estAmt = {
+          indivFixed: (t * rep.indiv) / 100,
+          internalFixed: (t * rep.internal) / 100,
+        };
+      }
+      const inst = Math.max(0, shares - estAmt.indivFixed - estAmt.internalFixed);
+      ratio = {
+        inst: (inst / shares) * 100,
+        indiv: (estAmt.indivFixed / shares) * 100,
+        internal: (estAmt.internalFixed / shares) * 100,
+        estAmt,
+      };
+      flag = 'est';
     } else {
       const prev = [...rows].reverse().find((r) => r.d < d);
       const next = rows.find((r) => r.d > d);
@@ -154,9 +174,9 @@ for (const code of codes) {
       const lerp = (a, b) => a + (b - a) * t;
       ratio = { inst: lerp(prev.inst, next.inst), indiv: lerp(prev.indiv, next.indiv), internal: lerp(prev.internal, next.internal) };
     }
-    const inst = (shares * ratio.inst) / 100;
-    const indiv = (shares * ratio.indiv) / 100;
-    const internal = (shares * ratio.internal) / 100;
+    const inst = ratio.estAmt ? Math.max(0, shares - ratio.estAmt.indivFixed - ratio.estAmt.internalFixed) : (shares * ratio.inst) / 100;
+    const indiv = ratio.estAmt ? ratio.estAmt.indivFixed : (shares * ratio.indiv) / 100;
+    const internal = ratio.estAmt ? ratio.estAmt.internalFixed : (shares * ratio.internal) / 100;
     points.push({
       d,
       inst: +inst.toFixed(2),

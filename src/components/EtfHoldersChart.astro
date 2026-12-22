@@ -35,7 +35,8 @@ const { ver = String(Date.now()) } = Astro.props;
   <div class="hld__chart" data-chart><div class="hld__loading">加载中…</div></div>
   <p class="hld__note">
     水位高度为总份额，堆叠层 = 机构 / 个人 / 内部持有份额。总份额为交易所每日披露；
-    三档比例来自基金半年报 / 年报，半年之间的日子按线性插值估算，最后一个披露日之后沿用最近一期（未披露）。
+    三档比例来自基金半年报 / 年报，半年之间的日子按线性插值；
+    最后一个披露日之后：个人 / 内部份额按披露值固定（二级市场买卖不改变份额），机构份额 = 当日总份额 − 个人 − 内部（一级市场申赎计入机构）。
   </p>
 </section>
 
@@ -104,7 +105,7 @@ const { ver = String(Date.now()) } = Astro.props;
         data: pts.map((p: any) => p[key]),
       });
 
-      const flagText: Record<string, string> = { disc: '披露日', interp: '插值', extrap: '沿用最近披露' };
+      const flagText: Record<string, string> = { disc: '披露日', interp: '插值', est: '推算（申赎计入机构）', extrap: '沿用首期披露' };
 
       const opts: any = {
         animationDuration: 400,
@@ -181,7 +182,7 @@ const { ver = String(Date.now()) } = Astro.props;
         opts.series[0].markArea = {
           silent: true,
           itemStyle: { color: 'rgba(139,147,161,0.10)' },
-          label: { show: true, position: 'insideTop', fontSize: 11, color: '#8b93a1', formatter: '未披露 · 比例沿用' },
+          label: { show: true, position: 'insideTop', fontSize: 11, color: '#8b93a1', formatter: '未披露 · 按日份额推算（申赎计入机构）' },
           data: [[{ xAxis: f.lastReport }, { xAxis: pts[pts.length - 1].d }]],
         };
       }
