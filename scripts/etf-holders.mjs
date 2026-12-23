@@ -190,16 +190,8 @@ for (const code of codes) {
   const dailyRaw = loadDailyShares(code);
   const splits = detectSplits(code, dailyRaw);
   const daily = applyForwardAdj(dailyRaw, splits);
-  const rows = await fetchHolder(code).catch(() => []);
-  const disclosures = rows.map((r) => ({
-    d: r.d,
-    inst: r.inst,
-    indiv: r.indiv,
-    internal: r.internal,
-    shares: r.shares,
-  }));
-  console.log(`日份额 ${daily.length} 天 | 披露 ${disclosures.length} 期 | 折算 ${splits.length} 次${splits.length ? '（' + splits.map((x) => x.d + ' 1:' + x.ratio).join('，') + '）' : ''}`);
-  if (daily.length) funds[code] = { name: names[code] || code, points: daily, disclosures, splits };
+  console.log(`日份额 ${daily.length} 天 | 折算 ${splits.length} 次${splits.length ? '（' + splits.map((x) => x.d + ' 1:' + x.ratio).join('，') + '）' : ''}`);
+  if (daily.length) funds[code] = { name: names[code] || code, points: daily, splits };
   await sleep(200);
 }
 
