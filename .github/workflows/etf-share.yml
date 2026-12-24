@@ -100,6 +100,7 @@ jobs:
           node scripts/index-pe.mjs || echo "市盈率抓取失败，沿用昨天数据"
           node scripts/us-pe.mjs || echo "海外市盈率自算失败"
           node scripts/etf-holders.mjs || echo "持有人结构抓取失败"
+          node scripts/etf-basket-water.mjs || echo "宽基合计份额生成失败"
 
       - name: 提交
         id: commit
