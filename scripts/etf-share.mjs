@@ -612,16 +612,22 @@ async function collectDay(date) {
         `   深市主源 ${checked} 只里 ${stale} 只份额与最近快照相同——fund_jjgm 已停止更新，改用 1945 备源`
       );
       szseMain = new Map();
-      if (!szsePending) szseBackup = await fetchSzseList();
+      szseBackup = await fetchSzseList();
       console.log(`   深市（1945 备源）：${szseBackup.size} 只`);
     }
   }
 
-  // 主源太少（可能是接口半挂）或正常情况都拉一次列表做校验——78 页有点慢，
-  // 只在主源件数异常时拉，日常不拉，省请求。
+  /*
+   * 主源未发布（早退）或件数偏少时，也要拉 1945 备源兜底。
+   *
+   * 踩过的坑：以前这里带 `if (!szsePending)` 判断，导致 fund_jjgm 第一页
+   * size_date 不是当天而「早退」时，1945 备源也被一起跳过，深市整晚为空；
+   * 而 1945 列表其实已经更新到当天了。备源值是不是昨天的旧值，交给下面
+   * merge 后的「深市假完整」检测去拦，这里不再用 szsePending 一刀切。
+   */
   if (szseMain.size < 600) {
-    console.log('   深市主源件数偏少，拉 1945 列表对照…');
-    if (!szsePending) szseBackup = await fetchSzseList();
+    console.log('   深市主源未发布或件数偏少，拉 1945 列表兜底…');
+    szseBackup = await fetchSzseList();
     console.log(`   深市（1945 备源）：${szseBackup.size} 只`);
   }
 
