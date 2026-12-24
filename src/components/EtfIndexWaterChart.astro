@@ -1,0 +1,367 @@
+---
+/**
+ * 宽基「份额水位 × 指数价格」叠加图
+ * - 水位：篮子合计份额 ÷ 历史最高合计份额（数据同宽基合计水位图）
+ * - 指数：指数日收盘点位（scripts/index-price.mjs）
+ * 先上线沪深300，后续加指数只需跑脚本并在 ORDER 里补 id
+ */
+interface Props {
+  ver?: string;
+}
+const { ver = String(Date.now()) } = Astro.props;
+---
+
+<section class="iwc" data-iwc data-ver={ver}>
+  <div class="iwc__head">
+    <div>
+      <h2 class="iwc__h">份额水位 × 指数走势</h2>
+      <p class="iwc__sub" data-sub>加载中…</p>
+      <div class="iwc__level" data-level></div>
+    </div>
+    <div class="iwc__ctl">
+      <div class="iwc__seg" data-list></div>
+      <div class="iwc__periods" data-periods>
+        <button class="iwc__p" type="button" data-p="day" aria-pressed="true">日</button>
+        <button class="iwc__p" type="button" data-p="week" aria-pressed="false">周</button>
+        <button class="iwc__p" type="button" data-p="month" aria-pressed="false">月</button>
+        <button class="iwc__p" type="button" data-p="quarter" aria-pressed="false">季</button>
+        <button class="iwc__p" type="button" data-p="year" aria-pressed="false">年</button>
+      </div>
+    </div>
+  </div>
+  <div class="iwc__chart" data-chart><div class="iwc__loading">加载中…</div></div>
+  <p class="iwc__note">
+    橙线为指数收盘点位（左轴），蓝线为份额水位（右轴，= 该宽基全部 ETF 合计份额 ÷ 历史最高）。对照看：指数跌但水位升，说明资金在借道 ETF 越跌越买；指数涨而水位降，说明在逢高赎回。
+  </p>
+</section>
+
+<script>
+  import * as echarts from 'echarts/core';
+  import { LineChart } from 'echarts/charts';
+  import { GridComponent, TooltipComponent, DataZoomComponent, LegendComponent } from 'echarts/components';
+  import { CanvasRenderer } from 'echarts/renderers';
+
+  echarts.use([LineChart, GridComponent, TooltipComponent, DataZoomComponent, LegendComponent, CanvasRenderer]);
+
+  const root = document.querySelector<HTMLElement>('[data-iwc]');
+  if (root) {
+    const box = root.querySelector<HTMLElement>('[data-chart]')!;
+    const sub = root.querySelector<HTMLElement>('[data-sub]')!;
+    const levelEl = root.querySelector<HTMLElement>('[data-level]')!;
+    const listEl = root.querySelector<HTMLElement>('[data-list]')!;
+    const tabs = root.querySelectorAll<HTMLButtonElement>('[data-periods] button');
+    const BLUE = '#2f6fed';
+    const ORANGE = '#e8a23a';
+
+    let seriesMap: Record<string, any> = {};
+    let cur = '';
+    let period = 'day';
+    let chart: any = null;
+
+    function keyOf(d: string, p: string) {
+      if (p === 'day') return d;
+      if (p === 'week') {
+        const dt = new Date(d + 'T00:00:00Z');
+        const start = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+        return `${dt.getUTCFullYear()}-W${Math.floor((+dt - +start) / 604800000)}`;
+      }
+      if (p === 'month') return d.slice(0, 7);
+      if (p === 'quarter') return `${d.slice(0, 4)}Q${Math.floor((+d.slice(5, 7) - 1) / 3) + 1}`;
+      return d.slice(0, 4);
+    }
+
+    function render() {
+      const f = seriesMap[cur];
+      if (!f) return;
+      const all = f.points || [];
+      if (!all.length) return;
+      let maxS = 0;
+      let maxD = '';
+      for (const x of all) if (x.s > maxS) { maxS = x.s; maxD = x.d; }
+      const last = all[all.length - 1];
+      const lvl = maxS > 0 ? (last.s / maxS) * 100 : 0;
+      sub.textContent = `${f.name} · 指数 ${f.code} · 水位口径：${f.n} 只 ETF 合计份额`;
+      levelEl.innerHTML =
+        `<span class="iwc__lvtxt">当前水位 <b>${lvl.toFixed(1)}%</b></span>` +
+        `<span class="iwc__bar"><i style="width:${Math.min(100, lvl).toFixed(1)}%"></i></span>` +
+        `<span class="iwc__lvmeta">指数 ${Number(last.px).toFixed(2)}（${last.d}） · 历史最高合计份额 ${maxS.toFixed(2)} 亿份（${maxD}）`;
+
+      // 周期取每期最后一个交易日
+      const m = new Map<string, any>();
+      for (const x of all) m.set(keyOf(x.d, period), x);
+      const pts = [...m.values()];
+
+      if (!box.querySelector('[data-ec]')) box.innerHTML = '<div data-ec style="width:100%;height:100%"></div>';
+      const el = box.querySelector<HTMLElement>('[data-ec]')!;
+      if (chart) chart.dispose();
+      chart = echarts.init(el);
+
+      const opts: any = {
+        animationDuration: 400,
+        grid: { left: 58, right: 54, top: 34, bottom: 74 },
+        legend: { top: 0, right: 4, itemWidth: 14, itemHeight: 8, textStyle: { fontSize: 11, color: '#8b93a1' } },
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'line', lineStyle: { color: '#c9ced6', type: 'dashed' } },
+          formatter: (arr: any[]) => {
+            const p = arr[0]?.data;
+            if (!p) return '';
+            const pct = maxS > 0 ? (p.s / maxS) * 100 : 0;
+            return (
+              `<b>${p.d}</b><br/>` +
+              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${ORANGE};margin-right:6px"></span>指数　<b>${Number(p.px).toFixed(2)}</b><br/>` +
+              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${BLUE};margin-right:6px"></span>水位　<b>${pct.toFixed(1)}%</b><br/>` +
+              `<span style="color:#8b93a1">合计份额 ${Number(p.s).toFixed(2)} 亿份</span>`
+            );
+          },
+        },
+        dataZoom: [
+          { type: 'inside', xAxisIndex: 0, filterMode: 'none', start: period === 'day' ? 70 : 0, end: 100 },
+          {
+            type: 'slider',
+            xAxisIndex: 0,
+            height: 16,
+            bottom: 10,
+            filterMode: 'none',
+            start: period === 'day' ? 70 : 0,
+            end: 100,
+            borderColor: '#d9dde4',
+            fillerColor: 'rgba(47,111,237,0.12)',
+            handleStyle: { color: BLUE },
+            textStyle: { fontSize: 10, color: '#8b93a1' },
+          },
+        ],
+        xAxis: {
+          type: 'category',
+          data: pts.map((p: any) => p.d),
+          boundaryGap: false,
+          axisLine: { lineStyle: { color: '#d9dde4' } },
+          axisTick: { show: false },
+          axisLabel: {
+            fontSize: 11,
+            color: '#8b93a1',
+            hideOverlap: true,
+            formatter: (v: string) => (period === 'day' || period === 'week' ? v.slice(2, 7) : v.slice(0, 7)),
+          },
+        },
+        yAxis: [
+          {
+            type: 'value',
+            name: '指数',
+            scale: true,
+            nameTextStyle: { fontSize: 11, color: '#8b93a1', padding: [0, 0, 0, -30] },
+            axisLabel: { fontSize: 11, color: '#8b93a1' },
+            splitLine: { lineStyle: { color: '#eef1f5' } },
+          },
+          {
+            type: 'value',
+            name: '水位%',
+            min: 0,
+            max: 100,
+            nameTextStyle: { fontSize: 11, color: '#8b93a1', padding: [0, 0, 0, -30] },
+            axisLabel: { formatter: '{value}%', fontSize: 11, color: '#8b93a1' },
+            splitLine: { show: false },
+          },
+        ],
+        series: [
+          {
+            name: '指数',
+            type: 'line',
+            yAxisIndex: 0,
+            smooth: 0.2,
+            symbol: 'none',
+            showSymbol: false,
+            lineStyle: { width: 1.3, color: ORANGE },
+            itemStyle: { color: ORANGE },
+            data: pts.map((p: any) => ({ value: p.px, ...p })),
+          },
+          {
+            name: '水位',
+            type: 'line',
+            yAxisIndex: 1,
+            smooth: 0.2,
+            symbol: 'none',
+            showSymbol: false,
+            lineStyle: { width: 1.4, color: BLUE },
+            itemStyle: { color: BLUE },
+            areaStyle: { color: BLUE, opacity: 0.16 },
+            data: pts.map((p: any) => ({ value: maxS > 0 ? +((p.s / maxS) * 100).toFixed(2) : 0, ...p })),
+          },
+        ],
+      };
+      chart.setOption(opts, true);
+    }
+
+    window.addEventListener('resize', () => chart && chart.resize());
+    tabs.forEach((b) =>
+      b.addEventListener('click', () => {
+        period = b.dataset.p!;
+        tabs.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        render();
+      })
+    );
+    const ver = root.dataset.ver;
+    Promise.all([
+      fetch(`/data/etf-share/basket-water.json?v=${ver}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(`/data/etf-share/index-price.json?v=${ver}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ])
+      .then(([bj, ij]) => {
+        const bk = (bj && bj.baskets) || {};
+        const ix = (ij && ij.indices) || {};
+        const ORDER = ['hs300'];
+        const items: Record<string, any> = {};
+        for (const id of ORDER) {
+          const b = bk[id];
+          const i = ix[id];
+          if (!b || !i) continue;
+          const px = new Map<string, number>(i.points || []);
+          const pxDates = [...px.keys()].sort();
+          // 指数日期前向填充到份额日
+          const pts: any[] = [];
+          let j = -1;
+          for (const p of b.points || []) {
+            while (j + 1 < pxDates.length && pxDates[j + 1] <= p.d) j++;
+            if (j < 0) continue;
+            pts.push({ d: p.d, s: p.s, px: px.get(pxDates[j])! });
+          }
+          if (!pts.length) continue;
+          items[id] = { name: b.name, code: i.code, n: b.used, points: pts };
+        }
+        const ids = Object.keys(items);
+        if (!ids.length) return;
+        cur = ids[0];
+        listEl.innerHTML = ids
+          .map((id) => `<button type="button" class="iwc__btn${id === cur ? ' is-on' : ''}" data-id="${id}" aria-pressed="${id === cur}">${items[id].name}</button>`)
+          .join('');
+        listEl.querySelectorAll<HTMLButtonElement>('.iwc__btn').forEach((b) =>
+          b.addEventListener('click', () => {
+            cur = b.dataset.id!;
+            listEl.querySelectorAll('.iwc__btn').forEach((x) => {
+              x.classList.toggle('is-on', x === b);
+              x.setAttribute('aria-pressed', String(x === b));
+            });
+            render();
+          })
+        );
+        seriesMap = items;
+        render();
+      })
+      .catch(() => {});
+  }
+</script>
+
+<style is:global>
+  .iwc {
+    margin: 26px 0 10px;
+  }
+  .iwc .iwc__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .iwc .iwc__h {
+    font-size: 17px;
+    margin: 0 0 4px;
+  }
+  .iwc .iwc__sub {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .iwc .iwc__level {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .iwc .iwc__level b {
+    color: var(--text, inherit);
+    font-size: 15px;
+  }
+  .iwc .iwc__bar {
+    display: inline-block;
+    width: 120px;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(139, 147, 161, 0.25);
+    overflow: hidden;
+  }
+  .iwc .iwc__bar i {
+    display: block;
+    height: 100%;
+    background: #2f6fed;
+    border-radius: 3px;
+  }
+  .iwc .iwc__lvmeta {
+    font-size: 12px;
+  }
+  .iwc .iwc__ctl {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .iwc .iwc__seg {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .iwc .iwc__btn,
+  .iwc .iwc__p {
+    padding: 4px 10px;
+    border: 1px solid var(--border, var(--hairline));
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  .iwc .iwc__p {
+    border-radius: 6px;
+    padding: 3px 9px;
+  }
+  .iwc .iwc__btn.is-on,
+  .iwc .iwc__p[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent, #fff);
+    font-weight: 600;
+  }
+  .iwc .iwc__periods {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .iwc .iwc__chart {
+    height: 360px;
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    padding: 12px 8px 4px;
+    background: var(--card, transparent);
+  }
+  .iwc .iwc__loading {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .iwc .iwc__note {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  @media (max-width: 560px) {
+    .iwc .iwc__chart {
+      height: 300px;
+    }
+  }
+</style>
