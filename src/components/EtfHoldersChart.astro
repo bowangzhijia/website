@@ -31,7 +31,7 @@ const { ver = String(Date.now()) } = Astro.props;
   </div>
   <div class="hld__chart" data-chart><div class="hld__loading">加载中…</div></div>
   <p class="hld__note">
-    水位 = 基金总份额（交易所每日披露；如有份额折算按前复权换算成当前口径）。左轴为份额（亿份），右轴为水位百分比（当日 ÷ 历史最高）。悬停任意一天可同时看到当日份额与水位百分比。
+    水位 = 当前份额 ÷ 历史最高份额。单只 ETF 为该基金总份额（交易所每日披露；有折算的按前复权换算成当前口径）；宽基（沪深300、上证50 等）为该指数下全部 ETF 的份额加总，只看份额、不乘净值，不受净值涨跌影响。左轴为份额（亿份），右轴为水位百分比。
   </p>
 </section>
 
@@ -81,7 +81,11 @@ const { ver = String(Date.now()) } = Astro.props;
       const all = f.points || [];
       const splits: any[] = f.splits || [];
       const pts = aggregate(all, period);
-      sub.textContent = `${f.name}（${cur}）· 日总份额 ${all.length} 天`;
+      if (f.kind === 'basket') {
+        sub.textContent = `${f.name}合计 · 成员 ${f.members} 只 · 日合计份额 ${all.length} 天`;
+      } else {
+        sub.textContent = `${f.name}（${cur}）· 日总份额 ${all.length} 天`;
+      }
 
       let maxP = all[0];
       for (const p of all) if (p.adj > maxP.adj) maxP = p;
@@ -90,7 +94,7 @@ const { ver = String(Date.now()) } = Astro.props;
       levelEl.innerHTML =
         `<span class="hld__lvtxt">水位 <b>${lvl.toFixed(1)}%</b></span>` +
         `<span class="hld__bar"><i style="width:${Math.min(100, lvl).toFixed(1)}%"></i></span>` +
-        `<span class="hld__lvmeta">当前 ${lastP.adj.toFixed(2)} / 历史最高 ${maxP.adj.toFixed(2)} 亿份（${maxP.d}）${splits.length ? ' · 已前复权' : ''}</span>`;
+        `<span class="hld__lvmeta">当前 ${lastP.adj.toFixed(2)} / 历史最高 ${maxP.adj.toFixed(2)} 亿份（${maxP.d}）${splits.length ? ' · 已前复权' : f.kind === 'basket' && f.splitN ? ' · 成员折算已复权' : ''}</span>`;
 
       if (!box.querySelector('[data-ec]')) box.innerHTML = '<div data-ec style="width:100%;height:100%"></div>';
       const el = box.querySelector<HTMLElement>('[data-ec]')!;
@@ -213,17 +217,36 @@ const { ver = String(Date.now()) } = Astro.props;
         render();
       })
     );
-    fetch(`/data/etf-share/holders.json?v=${root.dataset.ver}`)
-      .then((r) => r.json())
-      .then((j) => {
-        funds = j.funds || {};
-        const ORDER = ['510300', '510310', '510330', '510050'];
-        const allIds = Object.keys(funds);
-        const ids = ORDER.filter((id) => funds[id]).concat(allIds.filter((id) => !ORDER.includes(id)));
+    const ver = root.dataset.ver;
+    Promise.all([
+      fetch(`/data/etf-share/holders.json?v=${ver}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(`/data/etf-share/basket-water.json?v=${ver}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ])
+      .then(([hj, bj]) => {
+        funds = (hj && hj.funds) || {};
+        const bk = (bj && bj.baskets) || {};
+        const ETF_ORDER = ['510300', '510310', '510330', '510050'];
+        const ETF_IDS = ETF_ORDER.filter((id) => funds[id]).concat(Object.keys(funds).filter((id) => !ETF_ORDER.includes(id)));
+        const BK_ORDER = ['hs300', 'sz50', 'zz500', 'zz1000', 'a500', 'kc50', 'cyb'];
+        const BK_IDS = BK_ORDER.filter((id) => bk[id]);
+        const items: Record<string, any> = {};
+        for (const id of ETF_IDS) items[id] = { ...funds[id], kind: 'etf' };
+        for (const id of BK_IDS) {
+          const b = bk[id];
+          items[id] = {
+            kind: 'basket',
+            name: b.name,
+            members: b.used,
+            splitN: (b.splits || []).length,
+            splits: [],
+            points: (b.points || []).map((x: any) => ({ d: x.d, adj: x.s, shares: x.s, factor: 1 })),
+          };
+        }
+        const ids = [...ETF_IDS, ...BK_IDS];
         if (!ids.length) return;
         cur = ids.includes('510300') ? '510300' : ids[0];
         listEl.innerHTML = ids
-          .map((id) => `<button type="button" class="hld__btn${id === cur ? ' is-on' : ''}" data-id="${id}" aria-pressed="${id === cur}">${funds[id].name}</button>`)
+          .map((id) => `<button type="button" class="hld__btn${id === cur ? ' is-on' : ''}" data-id="${id}" aria-pressed="${id === cur}">${items[id].name}</button>`)
           .join('');
         listEl.querySelectorAll<HTMLButtonElement>('.hld__btn').forEach((b) =>
           b.addEventListener('click', () => {
@@ -235,6 +258,7 @@ const { ver = String(Date.now()) } = Astro.props;
             render();
           })
         );
+        funds = items;
         render();
       })
       .catch(() => {});
