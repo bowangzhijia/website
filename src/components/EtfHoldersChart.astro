@@ -217,7 +217,9 @@ const { ver = String(Date.now()) } = Astro.props;
       .then((r) => r.json())
       .then((j) => {
         funds = j.funds || {};
-        const ids = Object.keys(funds);
+        const ORDER = ['510300', '510310', '510330', '510050'];
+        const allIds = Object.keys(funds);
+        const ids = ORDER.filter((id) => funds[id]).concat(allIds.filter((id) => !ORDER.includes(id)));
         if (!ids.length) return;
         cur = ids.includes('510300') ? '510300' : ids[0];
         listEl.innerHTML = ids

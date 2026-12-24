@@ -18,7 +18,7 @@ const OUT = join(ROOT, 'src', 'data', 'etf-share', 'holders.json');
 const PUB = join(ROOT, 'public', 'data', 'etf-share', 'holders.json');
 const UA = 'Mozilla/5.0';
 
-const DEFAULT_CODES = ['510300'];
+const DEFAULT_CODES = ['510300', '510310', '510330', '510050'];
 const codes = process.argv.slice(2).filter(Boolean).length ? process.argv.slice(2).filter(Boolean) : DEFAULT_CODES;
 const names = {
   '510300': '沪深300ETF华泰柏瑞',
