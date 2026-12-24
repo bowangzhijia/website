@@ -31,7 +31,7 @@ const { ver = String(Date.now()) } = Astro.props;
   </div>
   <div class="iwc__chart" data-chart><div class="iwc__loading">加载中…</div></div>
   <p class="iwc__note">
-    橙线为指数收盘点位（左轴），蓝线为份额水位（右轴，= 该宽基全部 ETF 合计份额 ÷ 历史最高）。对照看：指数跌但水位升，说明资金在借道 ETF 越跌越买；指数涨而水位降，说明在逢高赎回。
+    橙线为指数收盘点位（左轴，0 到历史最高点位），蓝线为份额水位（右轴，0–100%，= 该宽基全部 ETF 合计份额 ÷ 历史最高）。两轴都从 0 起、顶格都是历史最高，所以两条线的高度可以直接比：都表示"离各自历史最高还有多远"。指数跌但水位升，说明资金在借道 ETF 越跌越买；指数涨而水位降，说明在逢高赎回。
   </p>
 </section>
 
@@ -77,7 +77,11 @@ const { ver = String(Date.now()) } = Astro.props;
       if (!all.length) return;
       let maxS = 0;
       let maxD = '';
-      for (const x of all) if (x.s > maxS) { maxS = x.s; maxD = x.d; }
+      let maxPx = 0;
+      for (const x of all) {
+        if (x.s > maxS) { maxS = x.s; maxD = x.d; }
+        if (x.px > maxPx) maxPx = x.px;
+      }
       const last = all[all.length - 1];
       const lvl = maxS > 0 ? (last.s / maxS) * 100 : 0;
       sub.textContent = `${f.name} · 指数 ${f.code} · 水位口径：${f.n} 只 ETF 合计份额`;
@@ -148,7 +152,8 @@ const { ver = String(Date.now()) } = Astro.props;
           {
             type: 'value',
             name: '指数',
-            scale: true,
+            min: 0,
+            max: maxPx,
             nameTextStyle: { fontSize: 11, color: '#8b93a1', padding: [0, 0, 0, -30] },
             axisLabel: { fontSize: 11, color: '#8b93a1' },
             splitLine: { lineStyle: { color: '#eef1f5' } },
