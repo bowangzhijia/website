@@ -102,10 +102,13 @@ const { ver = String(Date.now()) } = Astro.props;
       chart = echarts.init(el);
 
       const yMax = maxP.adj; // 左轴顶 = 历史最高，右轴 100% 与之对齐
+      const compact = window.innerHeight <= 560 && window.innerWidth > window.innerHeight;
 
       const opts: any = {
         animationDuration: 400,
-        grid: { left: 54, right: 52, top: 26, bottom: 74 },
+        grid: compact
+          ? { left: 46, right: 44, top: 18, bottom: 50 }
+          : { left: 54, right: 52, top: 26, bottom: 74 },
         tooltip: {
           trigger: 'axis',
           axisPointer: { type: 'line', lineStyle: { color: '#c9ced6', type: 'dashed' } },
@@ -126,8 +129,8 @@ const { ver = String(Date.now()) } = Astro.props;
           {
             type: 'slider',
             xAxisIndex: 0,
-            height: 16,
-            bottom: 10,
+            height: compact ? 12 : 16,
+            bottom: compact ? 5 : 10,
             filterMode: 'none',
             start: period === 'day' ? 70 : 0,
             end: 100,
@@ -374,6 +377,51 @@ const { ver = String(Date.now()) } = Astro.props;
     color: var(--muted);
     line-height: 1.6;
   }
+  @media (orientation: landscape) and (max-height: 560px) {
+    .hld {
+      margin: 14px 0 6px;
+    }
+    .hld .hld__head {
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .hld .hld__h {
+      font-size: 15px;
+      margin: 0 0 3px;
+    }
+    .hld .hld__sub {
+      font-size: 11.5px;
+    }
+    .hld .hld__level {
+      margin-top: 4px;
+      gap: 6px;
+      font-size: 11.5px;
+    }
+    .hld .hld__level b {
+      font-size: 14px;
+    }
+    .hld .hld__bar {
+      width: 90px;
+    }
+    .hld .hld__lvmeta {
+      font-size: 11px;
+    }
+    .hld .hld__btn,
+    .hld .hld__p {
+      padding: 3px 8px;
+      font-size: 11px;
+    }
+    .hld .hld__chart {
+      height: clamp(210px, 60vh, 300px);
+      padding: 8px 6px 2px;
+    }
+    .hld .hld__note {
+      margin: 5px 0 0;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+  }
+
   @media (max-width: 560px) {
     .hld .hld__chart {
       height: 280px;

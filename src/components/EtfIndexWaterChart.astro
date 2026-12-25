@@ -100,10 +100,13 @@ const { ver = String(Date.now()) } = Astro.props;
       if (chart) chart.dispose();
       chart = echarts.init(el);
 
+      const compact = window.innerHeight <= 560 && window.innerWidth > window.innerHeight;
       const opts: any = {
         animationDuration: 400,
-        grid: { left: 58, right: 54, top: 34, bottom: 74 },
-        legend: { top: 0, right: 4, itemWidth: 14, itemHeight: 8, textStyle: { fontSize: 11, color: '#8b93a1' } },
+        grid: compact
+          ? { left: 50, right: 44, top: 22, bottom: 48 }
+          : { left: 58, right: 54, top: 34, bottom: 74 },
+        legend: { top: 0, right: 4, itemWidth: compact ? 11 : 14, itemHeight: compact ? 7 : 8, textStyle: { fontSize: compact ? 10.5 : 11, color: '#8b93a1' } },
         tooltip: {
           trigger: 'axis',
           axisPointer: { type: 'line', lineStyle: { color: '#c9ced6', type: 'dashed' } },
@@ -124,8 +127,8 @@ const { ver = String(Date.now()) } = Astro.props;
           {
             type: 'slider',
             xAxisIndex: 0,
-            height: 16,
-            bottom: 10,
+            height: compact ? 12 : 16,
+            bottom: compact ? 5 : 10,
             filterMode: 'none',
             start: period === 'day' ? 70 : 0,
             end: 100,
@@ -364,6 +367,51 @@ const { ver = String(Date.now()) } = Astro.props;
     color: var(--muted);
     line-height: 1.6;
   }
+  @media (orientation: landscape) and (max-height: 560px) {
+    .iwc {
+      margin: 14px 0 6px;
+    }
+    .iwc .iwc__head {
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .iwc .iwc__h {
+      font-size: 15px;
+      margin: 0 0 3px;
+    }
+    .iwc .iwc__sub {
+      font-size: 11.5px;
+    }
+    .iwc .iwc__level {
+      margin-top: 4px;
+      gap: 6px;
+      font-size: 11.5px;
+    }
+    .iwc .iwc__level b {
+      font-size: 14px;
+    }
+    .iwc .iwc__bar {
+      width: 90px;
+    }
+    .iwc .iwc__lvmeta {
+      font-size: 11px;
+    }
+    .iwc .iwc__btn,
+    .iwc .iwc__p {
+      padding: 3px 8px;
+      font-size: 11px;
+    }
+    .iwc .iwc__chart {
+      height: clamp(220px, 62vh, 310px);
+      padding: 8px 6px 2px;
+    }
+    .iwc .iwc__note {
+      margin: 5px 0 0;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+  }
+
   @media (max-width: 560px) {
     .iwc .iwc__chart {
       height: 300px;
