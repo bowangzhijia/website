@@ -102,10 +102,13 @@ const { ver = String(Date.now()) } = Astro.props;
       chart = echarts.init(el);
 
       const yMax = maxP.adj; // 左轴顶 = 历史最高，右轴 100% 与之对齐
+      const compact = window.innerHeight <= 560 && window.innerWidth > window.innerHeight;
 
       const opts: any = {
         animationDuration: 400,
-        grid: { left: 54, right: 52, top: 26, bottom: 74 },
+        grid: compact
+          ? { left: 42, right: 40, top: 16, bottom: 42 }
+          : { left: 54, right: 52, top: 26, bottom: 74 },
         tooltip: {
           trigger: 'axis',
           axisPointer: { type: 'line', lineStyle: { color: '#c9ced6', type: 'dashed' } },
@@ -126,8 +129,8 @@ const { ver = String(Date.now()) } = Astro.props;
           {
             type: 'slider',
             xAxisIndex: 0,
-            height: 16,
-            bottom: 10,
+            height: compact ? 10 : 16,
+            bottom: compact ? 3 : 10,
             filterMode: 'none',
             start: period === 'day' ? 70 : 0,
             end: 100,
@@ -380,57 +383,68 @@ const { ver = String(Date.now()) } = Astro.props;
       margin: 8px 0 4px;
     }
     .hld .hld__head {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 3px;
       margin-bottom: 4px;
-      gap: 6px;
     }
     .hld .hld__h {
       font-size: 14px;
       margin: 0 0 2px;
     }
     .hld .hld__sub {
-      font-size: 11px;
-    }
-    .hld .hld__level {
-      margin-top: 3px;
-      gap: 5px;
-      font-size: 11px;
-    }
-    .hld .hld__level b {
-      font-size: 13px;
-    }
-    .hld .hld__bar {
-      width: 70px;
-    }
-    .hld .hld__lvmeta {
       font-size: 10.5px;
     }
+    .hld .hld__level {
+      margin-top: 2px;
+      gap: 5px;
+      font-size: 10.5px;
+    }
+    .hld .hld__level b {
+      font-size: 12.5px;
+    }
+    .hld .hld__bar {
+      width: 60px;
+    }
+    .hld .hld__lvmeta {
+      font-size: 10px;
+    }
     .hld .hld__ctl {
-      gap: 6px;
+      gap: 4px;
+      justify-content: space-between;
+      flex-wrap: nowrap;
     }
     .hld .hld__seg {
       gap: 3px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-bottom: 2px;
     }
     .hld .hld__btn,
     .hld .hld__p {
-      padding: 2px 7px;
-      font-size: 10.5px;
+      flex: 0 0 auto;
+      padding: 2px 6px;
+      font-size: 10px;
     }
     .hld .hld__periods {
-      gap: 3px;
+      gap: 2px;
+      flex: 0 0 auto;
     }
     .hld .hld__chart {
-      height: calc(100vh - 150px);
-      min-height: 170px;
-      max-height: 240px;
-      padding: 4px 4px 0;
+      height: calc(100vh - 205px);
+      min-height: 130px;
+      max-height: 220px;
+      padding: 2px 4px 0;
       border-radius: 8px;
     }
     .hld .hld__note {
-      margin: 4px 0 0;
-      font-size: 10.5px;
-      line-height: 1.4;
+      margin: 3px 0 0;
+      font-size: 10px;
+      line-height: 1.35;
     }
   }
+
   @media (max-width: 560px) {
     .hld .hld__chart {
       height: 280px;

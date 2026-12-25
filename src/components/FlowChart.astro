@@ -408,6 +408,7 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
         return parts.join('　');
       };
 
+      const compact = window.innerHeight <= 560 && window.innerWidth > window.innerHeight;
       chart.setOption(
         {
           animation: false,
@@ -565,8 +566,8 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
               xAxisIndex: [0, 1],
               start: zoom.start,
               end: zoom.end,
-              bottom: 6,
-              height: 20,
+              bottom: compact ? 3 : 6,
+              height: compact ? 12 : 20,
               borderColor: line,
               fillerColor: css('--accent-tint', 'rgba(150,102,10,.12)'),
               handleStyle: { color: css('--accent', '#96660a') },
@@ -895,23 +896,64 @@ const baskets: any[] = (data?.baskets ?? []).filter((b: any) => BROAD_IDS.includ
     }
   }
 
-  /* 手机横屏：可视高度只剩三百多，图必须按视口算，否则被截掉一半。
-     放在竖屏规则后面，避免小屏横屏时被 320px 覆盖掉 */
+  /* 手机横屏：整块压缩，标题+按钮+图+图注尽量一屏看完 */
   @media (orientation: landscape) and (max-height: 560px) {
-    .fc__canvas {
-      height: 62vh;
-      min-height: 190px;
+    .fc {
+      margin: 8px 0 4px;
+    }
+
+    .fc__head {
+      margin-bottom: 4px;
+      gap: 8px;
+    }
+
+    .fc__h {
+      font-size: 14px;
+      margin: 0;
+    }
+
+    .fc .fc__idxv {
+      font-size: 11px;
+    }
+
+    .fc .fc__idx button {
+      font-size: 10.5px;
+      padding: 2px 7px;
+    }
+
+    .fc__tabs,
+    .fc__periods {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: 3px;
+      margin: 2px 0;
+      padding-bottom: 2px;
+    }
+
+    .fc__tab,
+    .fc__period {
+      flex: 0 0 auto;
+      min-width: 0;
+      padding: 2px 7px;
+      font-size: 10.5px;
     }
 
     .fc__legend {
-      gap: 8px;
-      font-size: 11px;
-      margin-top: 6px;
+      gap: 6px;
+      font-size: 10px;
+      margin-top: 2px;
+    }
+
+    .fc__canvas {
+      height: calc(100vh - 205px);
+      min-height: 130px;
+      max-height: 240px;
     }
 
     .fc__note {
-      font-size: 11px;
-      margin-top: 6px;
+      font-size: 10px;
+      margin-top: 2px;
+      line-height: 1.35;
     }
   }
 
