@@ -364,6 +364,63 @@ const { ver = String(Date.now()) } = Astro.props;
     color: var(--muted);
     line-height: 1.6;
   }
+
+  @media (orientation: landscape) and (max-height: 560px) {
+    .iwc {
+      margin: 8px 0 4px;
+    }
+    .iwc .iwc__head {
+      margin-bottom: 4px;
+      gap: 6px;
+    }
+    .iwc .iwc__h {
+      font-size: 14px;
+      margin: 0 0 2px;
+    }
+    .iwc .iwc__sub {
+      font-size: 11px;
+    }
+    .iwc .iwc__level {
+      margin-top: 3px;
+      gap: 5px;
+      font-size: 11px;
+    }
+    .iwc .iwc__level b {
+      font-size: 13px;
+    }
+    .iwc .iwc__bar {
+      width: 70px;
+    }
+    .iwc .iwc__lvmeta {
+      font-size: 10.5px;
+    }
+    .iwc .iwc__ctl {
+      gap: 6px;
+    }
+    .iwc .iwc__seg {
+      gap: 3px;
+    }
+    .iwc .iwc__btn,
+    .iwc .iwc__p {
+      padding: 2px 7px;
+      font-size: 10.5px;
+    }
+    .iwc .iwc__periods {
+      gap: 3px;
+    }
+    .iwc .iwc__chart {
+      height: calc(100vh - 150px);
+      min-height: 170px;
+      max-height: 240px;
+      padding: 4px 4px 0;
+      border-radius: 8px;
+    }
+    .iwc .iwc__note {
+      margin: 4px 0 0;
+      font-size: 10.5px;
+      line-height: 1.4;
+    }
+  }
   @media (max-width: 560px) {
     .iwc .iwc__chart {
       height: 300px;
