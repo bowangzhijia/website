@@ -1,0 +1,217 @@
+---
+/**
+ * 行业历年涨跌幅热力图
+ * - 每年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1，最新年为今年以来
+ * - 默认按最新一年排序，点任意年份表头可换年份排序
+ * 数据：industry-returns.json（scripts/industry-returns.mjs 生成）
+ */
+interface Props {
+  ver?: string;
+}
+const { ver = String(Date.now()) } = Astro.props;
+---
+
+<section class="ir" data-industry-returns data-ver={ver}>
+  <div class="ir__head">
+    <div>
+      <h2 class="ir__h">行业历年涨跌幅</h2>
+      <p class="ir__sub" data-sub>加载中…</p>
+    </div>
+    <div class="ir__ctl">
+      <span class="ir__hint">点年份表头可切换排序</span>
+    </div>
+  </div>
+  <div class="ir__wrap">
+    <table class="ir__tb">
+      <thead data-head></thead>
+      <tbody data-body></tbody>
+    </table>
+  </div>
+  <p class="ir__note">
+    口径：自然年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1（最新一年为今年以来，按最新交易日收盘）。红涨绿跌，底色越深幅度越大；为价格指数，不含分红。
+  </p>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-industry-returns]');
+  if (root) {
+    const head = root.querySelector<HTMLElement>('[data-head]')!;
+    const body = root.querySelector<HTMLElement>('[data-body]')!;
+    const sub = root.querySelector<HTMLElement>('[data-sub]')!;
+
+    let years: string[] = [];
+    let items: any[] = [];
+    let sortYear = '';
+    let sortDir = -1;
+
+    const fmt = (v: number | null | undefined) => (v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(2) + '%');
+
+    function cellStyle(v: number | null | undefined) {
+      if (v == null) return '';
+      const a = Math.min(0.45, 0.06 + Math.abs(v) / 40);
+      const rgb = v >= 0 ? '217,45,32' : '18,138,78';
+      return `background:rgba(${rgb},${a.toFixed(2)})`;
+    }
+
+    function render() {
+      const headCells = ['<th class="ir__th ir__th--name">行业</th>']
+        .concat(
+          years.map(
+            (y) =>
+              `<th class="ir__th ir__th--y${y === sortYear ? ' is-sort' : ''}" data-y="${y}" role="button" tabindex="0">${y}${y === sortYear ? (sortDir < 0 ? ' ↓' : ' ↑') : ''}</th>`
+          )
+        )
+        .join('');
+      head.innerHTML = `<tr>${headCells}</tr>`;
+
+      const sorted = [...items].sort((a, b) => {
+        const av = a.returns?.[sortYear];
+        const bv = b.returns?.[sortYear];
+        if (av == null && bv == null) return 0;
+        if (av == null) return 1;
+        if (bv == null) return -1;
+        return (av - bv) * sortDir;
+      });
+
+      body.innerHTML = sorted
+        .map((it) => {
+          const tds = years
+            .map((y) => {
+              const v = it.returns?.[y];
+              return `<td class="ir__td r" style="${cellStyle(v)}">${fmt(v)}</td>`;
+            })
+            .join('');
+          return `<tr><td class="ir__td ir__td--name">${it.name}</td>${tds}</tr>`;
+        })
+        .join('');
+
+      head.querySelectorAll<HTMLElement>('.ir__th--y').forEach((th) => {
+        const go = () => {
+          const y = th.dataset.y!;
+          if (sortYear === y) sortDir = -sortDir;
+          else {
+            sortYear = y;
+            sortDir = -1;
+          }
+          render();
+        };
+        th.addEventListener('click', go);
+        th.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            go();
+          }
+        });
+      });
+    }
+
+    fetch(`/data/etf-share/industry-returns.json?v=${root.dataset.ver}`)
+      .then((r) => r.json())
+      .then((j) => {
+        items = (j.items || []).filter((x: any) => x.ok !== false);
+        if (!items.length) return;
+        // 最新年在最左边，方便先看当年；同时保持完整年份列
+        years = [...(j.years || [])].reverse();
+        sortYear = years[0] || '';
+        sortDir = -1;
+        sub.textContent = `${items.length} 个行业 · 数据截至 ${j.latestDate || ''} · 默认按 ${sortYear} 年涨跌幅排序`;
+        render();
+      })
+      .catch(() => {});
+  }
+</script>
+
+<style is:global>
+  .ir {
+    margin: 26px 0 10px;
+  }
+  .ir .ir__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .ir .ir__h {
+    font-size: 17px;
+    margin: 0 0 4px;
+  }
+  .ir .ir__sub {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .ir .ir__hint {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .ir .ir__wrap {
+    overflow-x: auto;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    background: var(--card, transparent);
+    -webkit-overflow-scrolling: touch;
+  }
+  .ir .ir__tb {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .ir .ir__th,
+  .ir .ir__td {
+    padding: 6px 9px;
+    text-align: right;
+    border-bottom: 1px solid var(--hairline);
+    font-variant-numeric: tabular-nums;
+  }
+  .ir .ir__th {
+    position: sticky;
+    top: 0;
+    background: var(--thead-fill, var(--surface, #fff));
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+    z-index: 2;
+    cursor: pointer;
+    user-select: none;
+  }
+  .ir .ir__th--name {
+    text-align: left;
+    cursor: default;
+  }
+  .ir .ir__th.is-sort {
+    color: var(--accent);
+  }
+  .ir .ir__td--name {
+    position: sticky;
+    left: 0;
+    background: var(--surface, #fff);
+    text-align: left;
+    font-weight: 600;
+    z-index: 1;
+  }
+  .ir .ir__th--name {
+    left: 0;
+    z-index: 3;
+  }
+  .ir .ir__td {
+    color: var(--text, inherit);
+  }
+  .ir .ir__note {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  @media (max-width: 560px) {
+    .ir .ir__tb {
+      font-size: 11px;
+    }
+    .ir .ir__th,
+    .ir .ir__td {
+      padding: 5px 7px;
+    }
+  }
+</style>

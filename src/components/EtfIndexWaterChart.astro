@@ -372,8 +372,24 @@ const { ver = String(Date.now()) } = Astro.props;
       margin: 14px 0 6px;
     }
     .iwc .iwc__head {
-      gap: 6px;
-      margin-bottom: 6px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 2px;
+      margin-bottom: 4px;
+    }
+    .iwc .iwc__ctl {
+      gap: 4px;
+      justify-content: space-between;
+      flex-wrap: nowrap;
+    }
+    .iwc .iwc__seg {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: 3px;
+    }
+    .iwc .iwc__periods {
+      flex: 0 0 auto;
+      gap: 2px;
     }
     .iwc .iwc__h {
       font-size: 15px;
@@ -402,13 +418,11 @@ const { ver = String(Date.now()) } = Astro.props;
       font-size: 11px;
     }
     .iwc .iwc__chart {
-      height: clamp(220px, 62vh, 310px);
-      padding: 8px 6px 2px;
+      height: clamp(160px, 46vh, 230px);
+      padding: 4px 4px 0;
     }
     .iwc .iwc__note {
-      margin: 5px 0 0;
-      font-size: 11px;
-      line-height: 1.45;
+      display: none;
     }
   }
 

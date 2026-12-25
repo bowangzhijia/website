@@ -102,6 +102,7 @@ jobs:
           node scripts/etf-holders.mjs || echo "持有人结构抓取失败"
           node scripts/etf-basket-water.mjs || echo "宽基合计份额生成失败"
           node scripts/index-price.mjs hs300 || echo "指数价格抓取失败"
+          node scripts/industry-returns.mjs || echo "行业涨跌幅生成失败"
 
       - name: 提交
         id: commit
