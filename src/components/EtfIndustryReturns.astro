@@ -171,17 +171,19 @@ const { ver = String(Date.now()) } = Astro.props;
   .ir .ir__th {
     color: var(--muted);
     font-weight: 600;
-    background: var(--thead-fill, var(--surface, #fff));
+    background: var(--surface, #fff);
   }
   .ir .ir__th--y {
     position: sticky;
     left: 0;
-    z-index: 3;
+    z-index: 5;
     text-align: left;
     padding: 4px 8px;
     min-width: 42px;
     cursor: pointer;
     user-select: none;
+    background: var(--surface, #fff);
+    box-shadow: 1px 0 0 var(--hairline);
   }
   .ir .ir__th--y.is-sort {
     color: var(--accent);

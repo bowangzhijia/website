@@ -121,16 +121,23 @@ const { ver = String(Date.now()) } = Astro.props;
         legend: { top: 0, right: 4, itemWidth: compact ? 11 : 14, itemHeight: compact ? 7 : 8, textStyle: { fontSize: compact ? 10.5 : 11, color: '#8b93a1' } },
         tooltip: {
           trigger: 'axis',
+          confine: true,
           axisPointer: { type: 'line', lineStyle: { color: '#c9ced6', type: 'dashed' } },
+          position: (point: any, params: any, dom: any, rect: any, size: any) => {
+            const vw = size.viewSize[0];
+            const cw = size.contentSize[0];
+            return [Math.min(Math.max(4, (vw - cw) / 2), Math.max(4, vw - cw - 4)), 4];
+          },
+          extraCssText:
+            'max-width: calc(100% - 10px); padding: 4px 8px; border-radius: 6px; font-size: 11px; line-height: 1.45; ' +
+            'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(0,0,0,.12);',
           formatter: (arr: any[]) => {
             const p = arr[0]?.data;
             if (!p) return '';
             const pct = vis.s > 0 ? (p.s / vis.s) * 100 : 0;
             return (
-              `<b>${p.d}</b><br/>` +
-              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${ORANGE};margin-right:6px"></span>指数　<b>${Number(p.px).toFixed(2)}</b><br/>` +
-              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${BLUE};margin-right:6px"></span>水位　<b>${pct.toFixed(1)}%</b><br/>` +
-              `<span style="color:#8b93a1">合计份额 ${Number(p.s).toFixed(2)} 亿份</span>`
+              `<b>${p.d}</b>　指数 <b>${Number(p.px).toFixed(2)}</b><br/>` +
+              `水位 <b>${pct.toFixed(1)}%</b>　合计份额 <b>${Number(p.s).toFixed(2)}</b> 亿份`
             );
           },
         },

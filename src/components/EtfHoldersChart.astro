@@ -138,16 +138,23 @@ const { ver = String(Date.now()) } = Astro.props;
           : { left: 54, right: 52, top: 26, bottom: 74 },
         tooltip: {
           trigger: 'axis',
+          confine: true,
           axisPointer: { type: 'line', lineStyle: { color: '#c9ced6', type: 'dashed' } },
+          position: (point: any, params: any, dom: any, rect: any, size: any) => {
+            const vw = size.viewSize[0];
+            const cw = size.contentSize[0];
+            return [Math.min(Math.max(4, (vw - cw) / 2), Math.max(4, vw - cw - 4)), 4];
+          },
+          extraCssText:
+            'max-width: calc(100% - 10px); padding: 4px 8px; border-radius: 6px; font-size: 11px; line-height: 1.45; ' +
+            'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(0,0,0,.12);',
           formatter: (arr: any[]) => {
             const p = arr[0]?.data;
             if (!p) return '';
             const pct = visMax > 0 ? (p.adj / visMax) * 100 : 0;
             return (
-              `<b>${p.d}</b><br/>` +
-              `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${BLUE};margin-right:6px"></span>总份额　<b>${Number(p.adj).toFixed(2)}</b> 亿份<br/>` +
-              `水位　<b>${pct.toFixed(1)}%</b>（占区间最高 ${visMax.toFixed(2)}）` +
-              (p.factor && p.factor !== 1 ? `<br/><span style="color:#8b93a1">原始 ${Number(p.shares).toFixed(2)} 亿份 × 复权因子 ${p.factor}</span>` : '')
+              `<b>${p.d}</b>　份额 <b>${Number(p.adj).toFixed(2)}</b> 亿份　水位 <b>${pct.toFixed(1)}%</b>` +
+              (p.factor && p.factor !== 1 ? `（原始 ${Number(p.shares).toFixed(2)} × ${p.factor}）` : '')
             );
           },
         },
