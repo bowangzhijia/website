@@ -68,14 +68,7 @@ const { ver = String(Date.now()) } = Astro.props;
         sorted
           .map(
             (it) =>
-              `<th class="ir__th ir__th--ind" title="${it.name}（${it.code || ''}）"><span class="ir__vt">${it.name}</span></th>`
-          )
-          .join('') +
-        '</tr><tr><th class="ir__th ir__th--y ir__th--blank"></th>' +
-        sorted
-          .map(
-            (it) =>
-              `<th class="ir__th ir__th--etf" title="${it.etf}${it.etfCode ? '（' + it.etfCode + '）' : ''}"><span class="ir__vt">${it.etf || '—'}</span></th>`
+              `<th class="ir__th ir__th--ind" title="${it.name}（${it.code || ''}） / ${it.etf}${it.etfCode ? '（' + it.etfCode + '）' : ''}"><span class="ir__vt">${it.name}</span><span class="ir__vt ir__vt--etf">${it.etf || '—'}</span></th>`
           )
           .join('') +
         '</tr>';
@@ -204,26 +197,11 @@ const { ver = String(Date.now()) } = Astro.props;
     position: sticky;
     top: 0;
     z-index: 2;
-    padding: 4px 2px;
+    padding: 4px 1px;
     vertical-align: bottom;
-    height: 86px;
-    min-width: 27px;
-  }
-  .ir thead .ir__th--etf {
-    position: sticky;
-    top: 86px;
-    z-index: 2;
-    padding: 3px 2px;
-    vertical-align: top;
-    height: 64px;
-    min-width: 27px;
-    font-weight: 500;
-    color: var(--muted);
-  }
-  .ir .ir__th--blank {
-    top: 86px;
-    z-index: 6;
-    background: var(--surface, #fff);
+    height: 112px;
+    min-width: 37px;
+    line-height: 1;
   }
   .ir .ir__vt {
     display: inline-block;
@@ -231,12 +209,16 @@ const { ver = String(Date.now()) } = Astro.props;
     text-orientation: upright;
     letter-spacing: 1px;
     font-size: 10px;
-    line-height: 1.1;
+    line-height: 1.05;
     white-space: nowrap;
+    vertical-align: top;
   }
-  .ir .ir__th--etf .ir__vt {
-    font-size: 9px;
+  .ir .ir__vt--etf {
+    font-size: 8.5px;
     letter-spacing: 0;
+    color: var(--muted);
+    font-weight: 500;
+    margin-left: -1px;
   }
   .ir .ir__td {
     font-size: 10.5px;
@@ -259,18 +241,15 @@ const { ver = String(Date.now()) } = Astro.props;
       font-size: 10px;
     }
     .ir thead .ir__th--ind {
-      min-width: 24px;
-      height: 72px;
-    }
-    .ir thead .ir__th--etf {
-      min-width: 24px;
-      height: 54px;
-    }
-    .ir .ir__th--blank {
-      top: 72px;
+      min-width: 32px;
+      height: 94px;
+      padding: 3px 0;
     }
     .ir .ir__vt {
       font-size: 9px;
+    }
+    .ir .ir__vt--etf {
+      font-size: 8px;
     }
   }
   /* 手机横屏：所有年份都在一屏，列用竖排文字 */
@@ -307,25 +286,17 @@ const { ver = String(Date.now()) } = Astro.props;
       font-size: 8.5px;
     }
     .ir thead .ir__th--ind {
-      height: 66px;
-      min-width: 21px;
-      padding: 2px 1px;
-    }
-    .ir thead .ir__th--etf {
-      height: 46px;
-      min-width: 21px;
-      padding: 2px 1px;
-    }
-    .ir .ir__th--blank {
-      top: 66px;
+      height: 78px;
+      min-width: 27px;
+      padding: 2px 0;
     }
     .ir .ir__vt {
       font-size: 8px;
       letter-spacing: 0;
       line-height: 1.05;
     }
-    .ir .ir__th--etf .ir__vt {
-      font-size: 7.5px;
+    .ir .ir__vt--etf {
+      font-size: 7px;
     }
     .ir .ir__td {
       min-width: 23px;
