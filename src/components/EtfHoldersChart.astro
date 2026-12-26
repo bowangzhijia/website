@@ -110,12 +110,14 @@ const { ver = String(Date.now()) } = Astro.props;
         }
         return m || maxP.adj;
       };
-      let visMax = visMaxOf(Math.floor(((pts.length - 1) * startPct) / 100), pts.length - 1);
+      // 默认按历史最高看真实水位；只有放大到区间比例很小时才切到区间最高
+      let visMax = maxP.adj;
+      let isLocal = false;
       const markData = () => [
         {
           yAxis: visMax,
           lineStyle: { color: '#8b93a1', type: 'dashed', width: 1 },
-          label: { formatter: `区间最高 ${visMax.toFixed(2)}（100%）`, position: 'insideStartTop', fontSize: 11, color: '#8b93a1' },
+          label: { formatter: `${isLocal ? '区间最高' : '历史最高'} ${visMax.toFixed(2)}（100%）`, position: 'insideStartTop', fontSize: 11, color: '#8b93a1' },
         },
         ...splits
           .map((sp: any) => {
@@ -238,8 +240,10 @@ const { ver = String(Date.now()) } = Astro.props;
         if (!isFinite(ev)) ev = len - 1;
         sv = Math.max(0, Math.min(len - 1, Math.floor(sv)));
         ev = Math.max(sv, Math.min(len - 1, Math.ceil(ev)));
-        const nm = visMaxOf(sv, ev);
-        if (!nm || Math.abs(nm - visMax) < 0.0005) return;
+        const local = (ev - sv + 1) / len < 0.25;
+        const nm = local ? visMaxOf(sv, ev) : maxP.adj;
+        if (local === isLocal && Math.abs(nm - visMax) < 0.0005) return;
+        isLocal = local;
         visMax = nm;
         chart.setOption({
           yAxis: [{ max: visMax }, { max: 100 }],

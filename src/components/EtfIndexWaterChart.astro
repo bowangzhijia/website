@@ -110,7 +110,7 @@ const { ver = String(Date.now()) } = Astro.props;
         }
         return { s: s || maxS, px };
       };
-      let vis = visOf(Math.floor(((pts.length - 1) * startPct) / 100), pts.length - 1);
+      let vis = { s: maxS, px: maxPx };
       const waterData = () => pts.map((p: any) => ({ value: vis.s > 0 ? +((p.s / vis.s) * 100).toFixed(2) : 0, ...p }));
       const opts: any = {
         animationDuration: 200,
@@ -229,7 +229,8 @@ const { ver = String(Date.now()) } = Astro.props;
         if (!isFinite(ev)) ev = len - 1;
         sv = Math.max(0, Math.min(len - 1, Math.floor(sv)));
         ev = Math.max(sv, Math.min(len - 1, Math.ceil(ev)));
-        const nv = visOf(sv, ev);
+        const local = (ev - sv + 1) / len < 0.25;
+        const nv = local ? visOf(sv, ev) : { s: maxS, px: maxPx };
         if (Math.abs(nv.s - vis.s) < 0.0005 && Math.abs(nv.px - vis.px) < 0.0005) return;
         vis = nv;
         chart.setOption({
