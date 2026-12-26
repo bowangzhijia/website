@@ -162,8 +162,10 @@ let latestDate = '';
 for (const [name, code, etf, etfCode] of LIST) {
   let pts = [];
   let proxy = false;
+  let triedCSI = false;
   // 1) 优先中证指数官网
   if (code && (/^\d{6}$/.test(code) || /^H\d+/.test(code))) {
+    triedCSI = true;
     pts = await fetchCSI(code);
   }
   // 2) 新浪指数本身（上证/深证/北证/国证等）
@@ -181,7 +183,7 @@ for (const [name, code, etf, etfCode] of LIST) {
   if (!pts.length) {
     console.error(`${name} 无数据`);
     items.push({ name, code, etf, etfCode, ok: true, proxy: false, returns: {} });
-    await sleep(250);
+    await sleep(1200);
     continue;
   }
   const stats = yearStats(pts);
@@ -195,7 +197,7 @@ for (const [name, code, etf, etfCode] of LIST) {
     }
   }
   items.push({ name, code, etf, etfCode, ok: true, proxy, lastDate: lastD, returns });
-  await sleep(250);
+  await sleep(triedCSI ? 11000 : 300);
 }
 
 const years = [...allYearSet].filter((y) => y >= '2014').sort();
