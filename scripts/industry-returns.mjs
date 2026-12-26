@@ -111,7 +111,8 @@ async function fetchSina(symbol) {
 }
 
 // 非中证官网覆盖的指数 / 用对应ETF前复权或行情近似
-const FALLBACK = {
+// 非中证官网覆盖的指数本身行情（新浪）
+const INDEX_SINA = {
   '000001': 'sh000001',
   '000016': 'sh000016',
   '399006': 'sz399006',
@@ -122,6 +123,9 @@ const FALLBACK = {
   '980022': 'sz980022',
   '980018': 'sz980018',
   '980032': 'sz980032',
+};
+// 港股/海外/商品/债券无指数行情时，用对应的规模最大ETF价格近似
+const ETF_SINA = {
   HSI: 'sz159920',
   HSTECH: 'sh513180',
   HSHCI: 'sh513060',
@@ -133,9 +137,7 @@ const FALLBACK = {
   SPSIBI: 'sz159502',
   NBI: 'sh513290',
   AU9999: 'sh518880',
-  '': 'sh511090',
 };
-// 空代码的三个特殊项按名称指定代理
 const PROXY_BY_NAME = {
   '中债-30年期国债财富(总值)指数': 'sh511090',
   '黄金9999': 'sh518880',
@@ -143,9 +145,14 @@ const PROXY_BY_NAME = {
   '中证畜牧养殖指数': 'sz159865',
 };
 
-function yearEnds(points) {
+function yearStats(points) {
   const m = new Map();
-  for (const [d, v] of points) m.set(d.slice(0, 4), v);
+  for (const [d, v] of points) {
+    const y = d.slice(0, 4);
+    const cur = m.get(y);
+    if (!cur) m.set(y, { first: v, last: v });
+    else cur.last = v;
+  }
   return m;
 }
 
@@ -155,42 +162,40 @@ let latestDate = '';
 for (const [name, code, etf, etfCode] of LIST) {
   let pts = [];
   let proxy = false;
-  if (code && /^\d{6}$/.test(code) || /^H\d+/.test(code || '')) {
+  // 1) 优先中证指数官网
+  if (code && (/^\d{6}$/.test(code) || /^H\d+/.test(code))) {
     pts = await fetchCSI(code);
   }
+  // 2) 新浪指数本身（上证/深证/北证/国证等）
+  if (!pts.length && INDEX_SINA[code]) {
+    pts = await fetchSina(INDEX_SINA[code]);
+  }
+  // 3) 实在没有指数行情再回退到对应规模最大ETF
   if (!pts.length) {
-    const sym = PROXY_BY_NAME[name] || FALLBACK[code] || FALLBACK[name] || '';
+    const sym = PROXY_BY_NAME[name] || ETF_SINA[code] || (etfCode ? (etfCode.startsWith('5') || etfCode.startsWith('6') ? 'sh' : 'sz') + etfCode : '');
     if (sym) {
       pts = await fetchSina(sym);
-      proxy = !!sym;
+      proxy = !!pts.length;
     }
-  }
-  if (!pts.length && etfCode) {
-    const sym = (etfCode.startsWith('5') || etfCode.startsWith('6') ? 'sh' : 'sz') + etfCode;
-    pts = await fetchSina(sym);
-    proxy = !!pts.length;
   }
   if (!pts.length) {
     console.error(`${name} 无数据`);
     items.push({ name, code, etf, etfCode, ok: true, proxy: false, returns: {} });
-    await sleep(80);
+    await sleep(250);
     continue;
   }
-  const ends = yearEnds(pts);
+  const stats = yearStats(pts);
   const lastD = pts[pts.length - 1][0];
   if (lastD > latestDate) latestDate = lastD;
-  const ys = [...ends.keys()].sort();
   const returns = {};
-  for (let i = 1; i < ys.length; i++) {
-    const y = ys[i];
-    const prev = ends.get(ys[i - 1]);
-    const cur = ends.get(y);
-    if (!prev || !cur) continue;
-    returns[y] = +((cur / prev - 1) * 100).toFixed(2);
-    allYearSet.add(y);
+  for (const [y, o] of stats) {
+    if (o.first > 0 && o.last > 0) {
+      returns[y] = +((o.last / o.first - 1) * 100).toFixed(2);
+      allYearSet.add(y);
+    }
   }
   items.push({ name, code, etf, etfCode, ok: true, proxy, lastDate: lastD, returns });
-  await sleep(80);
+  await sleep(250);
 }
 
 const years = [...allYearSet].filter((y) => y >= '2014').sort();
@@ -199,7 +204,7 @@ const out = {
   latestDate,
   years,
   items,
-  note: '自然年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1（最新一年为今年以来，按最新交易日收盘）；价格指数，不含分红；港股/海外/商品/债券/国证部分品类用对应规模最大ETF价格近似（与指数略有跟踪误差）。',
+  note: '自然年涨跌幅 = 当年最后一个交易日收盘 ÷ 当年第一个交易日收盘 − 1（最新一年用最新收盘价 ÷ 当年首个交易日收盘）；优先用指数行情，实在没有指数行情时才用对应规模最大ETF价格近似；价格指数，不含分红。',
 };
 const json = JSON.stringify(out);
 for (const p of [OUT, PUB]) {

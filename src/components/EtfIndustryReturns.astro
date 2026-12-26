@@ -26,7 +26,7 @@ const { ver = String(Date.now()) } = Astro.props;
     </table>
   </div>
   <p class="ir__note">
-    单位：%。自然年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1（最新一年为今年以来，按最新交易日收盘）。红涨绿跌，底色越深幅度越大；为价格指数，不含分红。列已按所选年份从高到低排序；第一行指数、第二行对应全市场规模最大的ETF（表头竖排）。
+    单位：%。自然年涨跌幅 = 当年最后交易日收盘 ÷ 当年第一个交易日收盘 − 1（最新一年用最新收盘 ÷ 当年首个交易日收盘）。红涨绿跌，底色越深幅度越大；优先用指数行情，价格为价格指数，不含分红。列已按所选年份从高到低排序；第一行指数、第二行对应全市场规模最大的ETF（表头竖排并同格显示）。
   </p>
 </section>
 
@@ -199,7 +199,7 @@ const { ver = String(Date.now()) } = Astro.props;
     z-index: 2;
     padding: 4px 1px 2px;
     vertical-align: bottom;
-    height: 112px;
+    height: auto;
     min-width: 37px;
     line-height: 1;
   }
@@ -208,7 +208,7 @@ const { ver = String(Date.now()) } = Astro.props;
     align-items: flex-end;
     justify-content: center;
     gap: 1px;
-    height: 106px;
+    height: auto;
   }
   .ir .ir__vt {
     display: block;
@@ -245,11 +245,11 @@ const { ver = String(Date.now()) } = Astro.props;
     }
     .ir thead .ir__th--ind {
       min-width: 32px;
-      height: 94px;
+      height: auto;
       padding: 3px 0 2px;
     }
     .ir .ir__hd {
-      height: 89px;
+      height: auto;
     }
     .ir .ir__vt {
       font-size: 9px;
@@ -292,12 +292,12 @@ const { ver = String(Date.now()) } = Astro.props;
       font-size: 8.5px;
     }
     .ir thead .ir__th--ind {
-      height: 78px;
+      height: auto;
       min-width: 27px;
       padding: 2px 0 1px;
     }
     .ir .ir__hd {
-      height: 75px;
+      height: auto;
     }
     .ir .ir__vt {
       font-size: 8px;
