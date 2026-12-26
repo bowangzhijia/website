@@ -98,8 +98,7 @@ const { ver = String(Date.now()) } = Astro.props;
 
       if (!box.querySelector('[data-ec]')) box.innerHTML = '<div data-ec style="width:100%;height:100%"></div>';
       const el = box.querySelector<HTMLElement>('[data-ec]')!;
-      if (chart) chart.dispose();
-      chart = echarts.init(el);
+      if (!chart) chart = echarts.init(el);
 
       const compact = window.innerHeight <= 560 && window.innerWidth > window.innerHeight;
       const startPct = period === 'day' ? 70 : 0;
@@ -132,7 +131,7 @@ const { ver = String(Date.now()) } = Astro.props;
       ];
 
       const opts: any = {
-        animationDuration: 400,
+        animationDuration: 200,
         grid: compact
           ? { left: 46, right: 44, top: 18, bottom: 50 }
           : { left: 54, right: 52, top: 26, bottom: 74 },
@@ -210,6 +209,7 @@ const { ver = String(Date.now()) } = Astro.props;
           {
             name: '总份额',
             type: 'line',
+            sampling: 'lttb',
             smooth: 0.2,
             symbol: 'none',
             showSymbol: false,

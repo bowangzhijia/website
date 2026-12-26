@@ -76,6 +76,52 @@ const LIST = [
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function emSecid(code, name) {
+  if (!code) return '';
+  if (/^399|^980|^899/.test(code)) return '0.' + code;
+  if (/^93|^H/.test(code)) return '2.' + code;
+  if (/^\d{6}$/.test(code)) return '1.' + code;
+  const m = {
+    HSI: '100.HSI',
+    HSTECH: '124.HSTECH',
+    HSHCI: '124.HSHCI',
+    HSCAUPG: '124.HSCAUPG',
+    NDX: '100.NDX100',
+    SPX: '100.SPX',
+    DJIA: '100.DJIA',
+    SOX: '251.SOX',
+    KS11: '100.KS11',
+    N225: '100.N225',
+    NBI: '251.NBI',
+    SPSIBI: '166.SPSIBI',
+  };
+  return m[code] || '';
+}
+
+async function fetchEM(secid) {
+  if (!secid) return [];
+  const url =
+    `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}` +
+    `&fields1=f1,f2&fields2=f51,f53&klt=101&fqt=0&beg=20130101&end=20500101&lmt=6000`;
+  for (let k = 0; k < 3; k++) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
+      const j = await r.json();
+      const lines = j.data?.klines || [];
+      if (lines.length) {
+        return lines
+          .map((x) => {
+            const a = x.split(',');
+            return [a[0], Number(a[1])];
+          })
+          .filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x[0]) && x[1] > 0);
+      }
+    } catch {}
+    await sleep(300);
+  }
+  return [];
+}
+
 async function fetchCSI(code, start = '20130101', end = '20261225') {
   const url = `https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=${code}&startDate=${start}&endDate=${end}`;
   for (let k = 0; k < 3; k++) {
@@ -162,17 +208,18 @@ let latestDate = '';
 for (const [name, code, etf, etfCode] of LIST) {
   let pts = [];
   let proxy = false;
-  let triedCSI = false;
-  // 1) 优先中证指数官网
-  if (code && (/^\d{6}$/.test(code) || /^H\d+/.test(code))) {
-    triedCSI = true;
+  // 1) 东方财富优先（覆盖广、速度快）
+  const sec = emSecid(code, name);
+  if (sec) pts = await fetchEM(sec);
+  // 2) 中证指数官网兜底（仅指数类代码）
+  if (!pts.length && code && (/^\d{6}$/.test(code) || /^H\d+/.test(code))) {
     pts = await fetchCSI(code);
   }
-  // 2) 新浪指数本身（上证/深证/北证/国证等）
+  // 3) 新浪指数本身兜底
   if (!pts.length && INDEX_SINA[code]) {
     pts = await fetchSina(INDEX_SINA[code]);
   }
-  // 3) 实在没有指数行情再回退到对应规模最大ETF
+  // 4) 实在没有指数行情再回退到对应规模最大ETF
   if (!pts.length) {
     const sym = PROXY_BY_NAME[name] || ETF_SINA[code] || (etfCode ? (etfCode.startsWith('5') || etfCode.startsWith('6') ? 'sh' : 'sz') + etfCode : '');
     if (sym) {
@@ -183,7 +230,7 @@ for (const [name, code, etf, etfCode] of LIST) {
   if (!pts.length) {
     console.error(`${name} 无数据`);
     items.push({ name, code, etf, etfCode, ok: true, proxy: false, returns: {} });
-    await sleep(1200);
+    await sleep(200);
     continue;
   }
   const stats = yearStats(pts);
@@ -197,7 +244,7 @@ for (const [name, code, etf, etfCode] of LIST) {
     }
   }
   items.push({ name, code, etf, etfCode, ok: true, proxy, lastDate: lastD, returns });
-  await sleep(triedCSI ? 11000 : 300);
+  await sleep(250);
 }
 
 const years = [...allYearSet].filter((y) => y >= '2014').sort();
