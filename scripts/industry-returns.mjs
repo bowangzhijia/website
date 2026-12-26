@@ -1,10 +1,7 @@
 /**
- * 行业历年涨跌幅（自然年：年末收盘 ÷ 上年末收盘 − 1，最新年为今年以来）
- *
- * 行业口径与站内行业篮子一致：26 个方向，各取东财行业板块或中证/国证指数日线（价格指数，不含分红）。
- * 输出：src/data/etf-share/industry-returns.json + public/data/etf-share/industry-returns.json
- *
- * 用法：node scripts/industry-returns.mjs
+ * 指数历年涨跌幅（自然年：年末收盘 ÷ 上年末收盘 − 1，最新年为今年以来）
+ * 类目来自 exports/指数与规模最大ETF对照表.xlsx（用户最终去重版，61个指数）
+ * 输出：src/data/etf-share/industry-returns.json + public 同名文件
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -15,63 +12,137 @@ const OUT = join(ROOT, 'src', 'data', 'etf-share', 'industry-returns.json');
 const PUB = join(ROOT, 'public', 'data', 'etf-share', 'industry-returns.json');
 
 const LIST = [
-  ['半导体', '90.BK1036'],
-  ['医药', '1.000933'],
-  ['机器人', '90.BK1408'],
-  ['军工', '90.BK0490'],
-  ['光伏', '2.931151'],
-  ['新能源', '90.BK0493'],
-  ['电力', '90.BK0428'],
-  ['港股科技', '2.931574'],
-  ['通信', '90.BK1215'],
-  ['传媒', '90.BK0486'],
-  ['银行', '90.BK0475'],
-  ['证券', '90.BK0473'],
-  ['酒', '0.399997'],
-  ['旅游', '90.BK0485'],
-  ['农林牧渔', '90.BK0433'],
-  ['消费', '1.000932'],
-  ['钢铁', '90.BK0479'],
-  ['石油', '90.BK0464'],
-  ['煤炭', '90.BK0437'],
-  ['能源化工', '90.BK1206'],
-  ['黄金', '90.BK1617'],
-  ['白银', '90.BK1616'],
-  ['有色', '90.BK0478'],
-  ['化工', '90.BK0538'],
-  ['地产', '90.BK0451'],
-  ['红利', '1.000922'],
+  ['上证指数', '000001', '上证指数ETF富国', '510210', '1.000001'],
+  ['上证50指数', '000016', '上证50ETF华夏', '510050', '1.000016'],
+  ['创业板指', '399006', '创业板ETF易方达', '159915', '0.399006'],
+  ['创业板50指数', '399673', '创业板50ETF华安', '159949', '0.399673'],
+  ['科创50', '000688', '科创50ETF华夏', '588000', '1.000688'],
+  ['中证科创创业50指数', '931643', '科创创业ETF易方达', '159781', '2.931643'],
+  ['沪深300', '000300', '沪深300ETF华泰柏瑞', '510300', '1.000300'],
+  ['北证50', '899050', '无对应ETF', '', '0.899050'],
+  ['恒生指数', 'HSI', '恒生ETF华夏', '159920', '100.HSI'],
+  ['恒生科技指数', 'HSTECH', '恒生科技ETF华夏', '513180', '124.HSTECH'],
+  ['纳斯达克/纳斯达克100指数', 'NDX', '纳指ETF广发', '159941', '100.NDX100'],
+  ['标准普尔500指数', 'SPX', '标普500ETF博时', '513500', '100.SPX'],
+  ['道琼斯工业平均指数', 'DJIA', '道琼斯ETF鹏华', '513400', '100.DJIA'],
+  ['费城半导体指数', 'SOX', '无对应ETF', '', '100.SOX'],
+  ['韩国KOSPI', 'KS11', '无对应ETF', '', '100.KS11'],
+  ['日经225', 'N225', '日经225ETF华安', '513880', '100.N225'],
+  ['中证医疗指数', '399989', '医疗ETF华宝', '512170', '0.399989'],
+  ['中证沪港深创新药产业人民币指数', '931409', '创新药ETF东财', '159622', '2.931409'],
+  ['中证创新药产业指数', '931152', '创新药ETF银华', '159992', '2.931152'],
+  ['中证香港创新药港币指数', '931787', '港股创新药ETF广发', '513120', '2.931787'],
+  ['恒生医疗保健指数', 'HSHCI', '恒生医疗ETF博时', '513060', '124.HSHCI'],
+  ['中证全指医疗器械指数', 'H30217', '医疗器械ETF永赢', '159883', '2.H30217'],
+  ['中证中药指数', '930641', '中药ETF汇添富', '560080', '2.930641'],
+  ['纳斯达克生物科技指数', 'NBI', '纳指生物科技ETF汇添富', '513290', '251.NBI'],
+  ['标普生物科技精选行业指数', 'SPSIBI', '标普生物科技ETF嘉实', '159502', '', '0.159502'],
+  ['中证全指半导体产品与设备指数', 'H30184', '半导体ETF国联安', '512480', '2.H30184'],
+  ['中证半导体材料设备主题指数', '931743', '半导体设备ETF国泰', '159516', '2.931743'],
+  ['中证全指通信设备指数', '931160', '通信ETF国泰', '515880', '2.931160'],
+  ['中证人工智能产业指数', '931071', '人工智能ETF华富', '515980', '2.931071'],
+  ['中证信息技术应用创新产业指数', '931247', '信创ETF华夏', '562570', '2.931247'],
+  ['国证消费电子主题指数', '980030', '消费电子ETF华夏', '159732', '0.980030'],
+  ['国证机器人产业指数', '980022', '机器人ETF易方达', '159530', '0.980022'],
+  ['中证软件服务指数', '930601', '软件ETF嘉实', '159852', '2.930601'],
+  ['中证传媒指数', '399971', '传媒ETF广发', '512980', '0.399971'],
+  ['中证动漫游戏指数', '930901', '游戏ETF华夏', '159869', '2.930901'],
+  ['中证海外中国互联网50人民币指数', 'H30533', '中概互联网ETF易方达', '513050', '2.H30533'],
+  ['中证军工指数', '399967', '军工ETF国泰', '512660', '0.399967'],
+  ['国证商用卫星通信产业指数', '980018', '卫星ETF永赢', '159206', '0.980018'],
+  ['恒生A股电网设备指数', 'HSCAUPG', '电网设备ETF国泰', '561380', '124.HSCAUPG'],
+  ['中证全指电力公用事业指数', 'H30199', '电力ETF广发', '159611', '2.H30199'],
+  ['中证新能源汽车产业指数', '930997', '新能源车ETF平安', '515700', '2.930997'],
+  ['国证新能源车电池指数', '980032', '电池ETF广发', '159755', '0.980032'],
+  ['中证光伏产业指数', '931151', '光伏ETF华泰柏瑞', '515790', '2.931151'],
+  ['中证全指证券公司指数', '399975', '证券ETF国泰', '512880', '0.399975'],
+  ['中证银行指数', '399986', '银行ETF华宝', '512800', '0.399986'],
+  ['中证红利低波动指数', 'H30269', '红利低波ETF华泰柏瑞', '512890', '2.H30269'],
+  ['中债-30年期国债财富(总值)指数', '', '30年国债ETF鹏扬', '511090', '', '1.511090'],
+  ['中证可转债及可交换债券指数', '931078', '可转债ETF博时', '511380', '2.931078'],
+  ['中证主要消费指数', '000932', '消费ETF汇添富', '159928', '1.000932'],
+  ['中证酒指数', '399987', '酒ETF鹏华', '512690', '0.399987'],
+  ['中证农业主题指数', '000122', '农业ETF富国', '159825', '1.000122'],
+  ['国证粮食产业指数', '399365', '粮食ETF鹏华', '159698', '0.399365'],
+  ['中证畜牧养殖指数', '931946', '养殖ETF国泰', '159865', '2.931946', '0.159865'],
+  ['中证旅游主题指数', '930633', '旅游ETF富国', '159766', '2.930633'],
+  ['黄金9999', 'AU9999', '黄金ETF华安', '518880', '', '1.518880'],
+  ['中证有色金属指数', '000819', '有色金属ETF南方', '512400', '1.000819'],
+  ['易盛郑商所能源化工指数A', '', '能源化工ETF建信', '159981', '', '0.159981'],
+  ['中证细分化工产业主题指数', '000813', '化工ETF鹏华', '159870', '1.000813'],
+  ['中证煤炭指数', '399998', '煤炭ETF国泰', '515220', '0.399998'],
+  ['中证油气产业指数', 'H30198', '石油ETF国泰', '561360', '2.H30198'],
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchKline(secid) {
-  const url =
-    `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}` +
-    `&fields1=f1,f2&fields2=f51,f53&klt=101&fqt=0&beg=20130101&end=20500101&lmt=6000`;
-  for (let k = 0; k < 4; k++) {
+async function fetchCSI(code, start = '20130101', end = '20261225') {
+  const url = `https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=${code}&startDate=${start}&endDate=${end}`;
+  for (let k = 0; k < 3; k++) {
     try {
-      const r = await fetch(url, {
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-        signal: AbortSignal.timeout(15000),
-      });
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.csindex.com.cn/' }, signal: AbortSignal.timeout(15000) });
       const j = await r.json();
-      const lines = j.data?.klines || [];
-      if (lines.length) {
-        return lines
-          .map((s) => {
-            const a = s.split(',');
-            return [a[0], Number(a[1])];
-          })
-          .filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x[0]) && x[1] > 0);
-      }
+      const arr = j.data || [];
+      const pts = arr
+        .filter((x) => x && /^\d{8}$/.test(x.tradeDate || '') && Number(x.close) > 0)
+        .map((x) => [`${x.tradeDate.slice(0, 4)}-${x.tradeDate.slice(4, 6)}-${x.tradeDate.slice(6, 8)}`, Number(x.close)]);
+      if (pts.length) return pts;
     } catch {}
-    await sleep(500 * (k + 1));
+    await sleep(400);
   }
   return [];
 }
 
-/** 每年最后一个交易日收盘价 */
+async function fetchSina(symbol) {
+  if (!symbol) return [];
+  const url = `https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=${symbol}&scale=240&ma=no&datalen=10000`;
+  for (let k = 0; k < 3; k++) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
+      const t = await r.text();
+      const arr = JSON.parse(t);
+      if (Array.isArray(arr) && arr.length) {
+        return arr.map((x) => [x.day, Number(x.close)]).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x[0]) && x[1] > 0);
+      }
+    } catch {}
+    await sleep(400);
+  }
+  return [];
+}
+
+// 非中证官网覆盖的指数 / 用对应ETF前复权或行情近似
+const FALLBACK = {
+  '000001': 'sh000001',
+  '000016': 'sh000016',
+  '399006': 'sz399006',
+  '399673': 'sz399673',
+  '000688': 'sh000688',
+  '899050': 'bj899050',
+  '980030': 'sz980030',
+  '980022': 'sz980022',
+  '980018': 'sz980018',
+  '980032': 'sz980032',
+  HSI: 'sz159920',
+  HSTECH: 'sh513180',
+  HSHCI: 'sh513060',
+  HSCAUPG: 'sh561380',
+  NDX: 'sz159941',
+  SPX: 'sh513500',
+  DJIA: 'sh513400',
+  N225: 'sh513880',
+  SPSIBI: 'sz159502',
+  NBI: 'sh513290',
+  AU9999: 'sh518880',
+  '': 'sh511090',
+};
+// 空代码的三个特殊项按名称指定代理
+const PROXY_BY_NAME = {
+  '中债-30年期国债财富(总值)指数': 'sh511090',
+  '黄金9999': 'sh518880',
+  '易盛郑商所能源化工指数A': 'sz159981',
+  '中证畜牧养殖指数': 'sz159865',
+};
+
 function yearEnds(points) {
   const m = new Map();
   for (const [d, v] of points) m.set(d.slice(0, 4), v);
@@ -81,53 +152,58 @@ function yearEnds(points) {
 const allYearSet = new Set();
 const items = [];
 let latestDate = '';
-for (const [name, secid] of LIST) {
-  const pts = await fetchKline(secid);
+for (const [name, code, etf, etfCode] of LIST) {
+  let pts = [];
+  let proxy = false;
+  if (code && /^\d{6}$/.test(code) || /^H\d+/.test(code || '')) {
+    pts = await fetchCSI(code);
+  }
   if (!pts.length) {
-    console.error(`${name} 抓取失败，跳过`);
-    items.push({ name, code: secid, ok: false, returns: {} });
+    const sym = PROXY_BY_NAME[name] || FALLBACK[code] || FALLBACK[name] || '';
+    if (sym) {
+      pts = await fetchSina(sym);
+      proxy = !!sym;
+    }
+  }
+  if (!pts.length && etfCode) {
+    const sym = (etfCode.startsWith('5') || etfCode.startsWith('6') ? 'sh' : 'sz') + etfCode;
+    pts = await fetchSina(sym);
+    proxy = !!pts.length;
+  }
+  if (!pts.length) {
+    console.error(`${name} 无数据`);
+    items.push({ name, code, etf, etfCode, ok: true, proxy: false, returns: {} });
+    await sleep(80);
     continue;
   }
   const ends = yearEnds(pts);
   const lastD = pts[pts.length - 1][0];
   if (lastD > latestDate) latestDate = lastD;
-  const years = [...ends.keys()].sort();
+  const ys = [...ends.keys()].sort();
   const returns = {};
-  for (let i = 1; i < years.length; i++) {
-    const y = years[i];
-    const prevEnd = ends.get(years[i - 1]);
+  for (let i = 1; i < ys.length; i++) {
+    const y = ys[i];
+    const prev = ends.get(ys[i - 1]);
     const cur = ends.get(y);
-    // 只在“完整跨自然年”的收盘价都齐时才计算；2026 用最新价
-    if (!prevEnd || !cur) continue;
-    returns[y] = +((cur / prevEnd - 1) * 100).toFixed(2);
+    if (!prev || !cur) continue;
+    returns[y] = +((cur / prev - 1) * 100).toFixed(2);
     allYearSet.add(y);
   }
-  // 最新年（未结束）用最新收盘价
-  if (lastD) {
-    const ly = lastD.slice(0, 4);
-    const prev = ends.get(String(+ly - 1));
-    if (prev && !returns[ly]) {
-      returns[ly] = +((pts[pts.length - 1][1] / prev - 1) * 100).toFixed(2);
-      allYearSet.add(ly);
-    }
-  }
-  items.push({ name, code: secid, ok: true, lastDate: lastD, last: pts[pts.length - 1][1], returns });
-  await sleep(150);
+  items.push({ name, code, etf, etfCode, ok: true, proxy, lastDate: lastD, returns });
+  await sleep(80);
 }
 
-const years = [...allYearSet].sort();
+const years = [...allYearSet].filter((y) => y >= '2014').sort();
 const out = {
   updated: new Date().toISOString(),
   latestDate,
   years,
   items,
-  note: '自然年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1（最新一年为今年以来，按最新交易日收盘）；价格指数，不含分红。',
+  note: '自然年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1（最新一年为今年以来，按最新交易日收盘）；价格指数，不含分红；港股/海外/商品/债券/国证部分品类用对应规模最大ETF价格近似（与指数略有跟踪误差）。',
 };
-
 const json = JSON.stringify(out);
 for (const p of [OUT, PUB]) {
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, json);
 }
-const latest = years[years.length - 1];
-console.log(`已写入 ${OUT}：${items.filter((x) => x.ok).length}/${LIST.length} 个行业，年份 ${years[0]}~${latest}，最新交易日 ${latestDate}`);
+console.log(`已写入 ${OUT}：${items.filter((x) => Object.keys(x.returns).length).length}/${LIST.length} 个指数有数据，年份 ${years[0]}~${years[years.length - 1]}，最新交易日 ${latestDate}`);

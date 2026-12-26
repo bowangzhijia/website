@@ -14,10 +14,10 @@ const { ver = String(Date.now()) } = Astro.props;
 <section class="ir" data-industry-returns data-ver={ver}>
   <div class="ir__head">
     <div>
-      <h2 class="ir__h">行业历年涨跌幅</h2>
+      <h2 class="ir__h">指数历年涨跌幅</h2>
       <p class="ir__sub" data-sub>加载中…</p>
     </div>
-    <span class="ir__hint">点年份可切换排序</span>
+    <span class="ir__hint">点年份可切换排序 · 第一行指数，第二行对应规模最大ETF</span>
   </div>
   <div class="ir__wrap">
     <table class="ir__tb">
@@ -26,7 +26,7 @@ const { ver = String(Date.now()) } = Astro.props;
     </table>
   </div>
   <p class="ir__note">
-    单位：%。自然年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1（最新一年为今年以来，按最新交易日收盘）。红涨绿跌，底色越深幅度越大；为价格指数，不含分红。列已按所选年份从高到低排序。
+    单位：%。自然年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1（最新一年为今年以来，按最新交易日收盘）。红涨绿跌，底色越深幅度越大；为价格指数，不含分红。列已按所选年份从高到低排序；第一行指数、第二行对应全市场规模最大的ETF（表头竖排）。
   </p>
 </section>
 
@@ -68,7 +68,14 @@ const { ver = String(Date.now()) } = Astro.props;
         sorted
           .map(
             (it) =>
-              `<th class="ir__th ir__th--ind"><span class="ir__vt">${it.name}</span></th>`
+              `<th class="ir__th ir__th--ind" title="${it.name}（${it.code || ''}）"><span class="ir__vt">${it.name}</span></th>`
+          )
+          .join('') +
+        '</tr><tr><th class="ir__th ir__th--y ir__th--blank"></th>' +
+        sorted
+          .map(
+            (it) =>
+              `<th class="ir__th ir__th--etf" title="${it.etf}${it.etfCode ? '（' + it.etfCode + '）' : ''}"><span class="ir__vt">${it.etf || '—'}</span></th>`
           )
           .join('') +
         '</tr>';
@@ -114,7 +121,7 @@ const { ver = String(Date.now()) } = Astro.props;
         years = [...(j.years || [])].reverse(); // 最新年在最上面
         sortYear = years[0] || '';
         sortDir = -1;
-        sub.textContent = `${items.length} 个行业 · 数据截至 ${j.latestDate || ''} · 列按 ${sortYear} 年涨跌幅排序`;
+        sub.textContent = `${items.length} 个指数 · 数据截至 ${j.latestDate || ''} · 列按 ${sortYear} 年涨跌幅排序`;
         render();
       })
       .catch(() => {});
@@ -199,17 +206,37 @@ const { ver = String(Date.now()) } = Astro.props;
     z-index: 2;
     padding: 4px 2px;
     vertical-align: bottom;
-    height: 62px;
+    height: 86px;
     min-width: 27px;
+  }
+  .ir thead .ir__th--etf {
+    position: sticky;
+    top: 86px;
+    z-index: 2;
+    padding: 3px 2px;
+    vertical-align: top;
+    height: 64px;
+    min-width: 27px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .ir .ir__th--blank {
+    top: 86px;
+    z-index: 6;
+    background: var(--surface, #fff);
   }
   .ir .ir__vt {
     display: inline-block;
     writing-mode: vertical-rl;
     text-orientation: upright;
     letter-spacing: 1px;
-    font-size: 10.5px;
+    font-size: 10px;
     line-height: 1.1;
     white-space: nowrap;
+  }
+  .ir .ir__th--etf .ir__vt {
+    font-size: 9px;
+    letter-spacing: 0;
   }
   .ir .ir__td {
     font-size: 10.5px;
@@ -233,10 +260,17 @@ const { ver = String(Date.now()) } = Astro.props;
     }
     .ir thead .ir__th--ind {
       min-width: 24px;
-      height: 56px;
+      height: 72px;
+    }
+    .ir thead .ir__th--etf {
+      min-width: 24px;
+      height: 54px;
+    }
+    .ir .ir__th--blank {
+      top: 72px;
     }
     .ir .ir__vt {
-      font-size: 9.5px;
+      font-size: 9px;
     }
   }
   /* 手机横屏：所有年份都在一屏，列用竖排文字 */
@@ -273,14 +307,25 @@ const { ver = String(Date.now()) } = Astro.props;
       font-size: 8.5px;
     }
     .ir thead .ir__th--ind {
-      height: 34px;
+      height: 66px;
       min-width: 21px;
-      padding: 1px;
+      padding: 2px 1px;
+    }
+    .ir thead .ir__th--etf {
+      height: 46px;
+      min-width: 21px;
+      padding: 2px 1px;
+    }
+    .ir .ir__th--blank {
+      top: 66px;
     }
     .ir .ir__vt {
       font-size: 8px;
       letter-spacing: 0;
       line-height: 1.05;
+    }
+    .ir .ir__th--etf .ir__vt {
+      font-size: 7.5px;
     }
     .ir .ir__td {
       min-width: 23px;
