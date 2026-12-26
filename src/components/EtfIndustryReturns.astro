@@ -68,7 +68,7 @@ const { ver = String(Date.now()) } = Astro.props;
         sorted
           .map(
             (it) =>
-              `<th class="ir__th ir__th--ind" title="${it.name}（${it.code || ''}） / ${it.etf}${it.etfCode ? '（' + it.etfCode + '）' : ''}"><span class="ir__vt">${it.name}</span><span class="ir__vt ir__vt--etf">${it.etf || '—'}</span></th>`
+              `<th class="ir__th ir__th--ind" title="${it.etf}${it.etfCode ? '（' + it.etfCode + '）' : ''} / ${it.name}（${it.code || ''}）"><div class="ir__hd"><span class="ir__vt ir__vt--etf">${it.etf || '—'}</span><span class="ir__vt">${it.name}</span></div></th>`
           )
           .join('') +
         '</tr>';
@@ -197,28 +197,31 @@ const { ver = String(Date.now()) } = Astro.props;
     position: sticky;
     top: 0;
     z-index: 2;
-    padding: 4px 1px;
+    padding: 4px 1px 2px;
     vertical-align: bottom;
     height: 112px;
     min-width: 37px;
     line-height: 1;
   }
+  .ir .ir__hd {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 1px;
+    height: 106px;
+  }
   .ir .ir__vt {
-    display: inline-block;
+    display: block;
     writing-mode: vertical-rl;
     text-orientation: upright;
     letter-spacing: 1px;
     font-size: 10px;
     line-height: 1.05;
     white-space: nowrap;
-    vertical-align: top;
   }
   .ir .ir__vt--etf {
-    font-size: 8.5px;
+    font-size: 9px;
     letter-spacing: 0;
-    color: var(--muted);
-    font-weight: 500;
-    margin-left: -1px;
   }
   .ir .ir__td {
     font-size: 10.5px;
@@ -243,13 +246,16 @@ const { ver = String(Date.now()) } = Astro.props;
     .ir thead .ir__th--ind {
       min-width: 32px;
       height: 94px;
-      padding: 3px 0;
+      padding: 3px 0 2px;
+    }
+    .ir .ir__hd {
+      height: 89px;
     }
     .ir .ir__vt {
       font-size: 9px;
     }
     .ir .ir__vt--etf {
-      font-size: 8px;
+      font-size: 8.5px;
     }
   }
   /* 手机横屏：所有年份都在一屏，列用竖排文字 */
@@ -288,7 +294,10 @@ const { ver = String(Date.now()) } = Astro.props;
     .ir thead .ir__th--ind {
       height: 78px;
       min-width: 27px;
-      padding: 2px 0;
+      padding: 2px 0 1px;
+    }
+    .ir .ir__hd {
+      height: 75px;
     }
     .ir .ir__vt {
       font-size: 8px;
@@ -296,7 +305,7 @@ const { ver = String(Date.now()) } = Astro.props;
       line-height: 1.05;
     }
     .ir .ir__vt--etf {
-      font-size: 7px;
+      font-size: 7.5px;
     }
     .ir .ir__td {
       min-width: 23px;
