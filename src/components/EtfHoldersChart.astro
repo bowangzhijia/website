@@ -101,8 +101,35 @@ const { ver = String(Date.now()) } = Astro.props;
       if (chart) chart.dispose();
       chart = echarts.init(el);
 
-      const yMax = maxP.adj; // 左轴顶 = 历史最高，右轴 100% 与之对齐
       const compact = window.innerHeight <= 560 && window.innerWidth > window.innerHeight;
+      const startPct = period === 'day' ? 70 : 0;
+      const visMaxOf = (from: number, to: number) => {
+        let m = 0;
+        for (let i = Math.max(0, from); i <= Math.min(pts.length - 1, to); i++) {
+          const v = pts[i]?.adj || 0;
+          if (v > m) m = v;
+        }
+        return m || maxP.adj;
+      };
+      let visMax = visMaxOf(Math.floor(((pts.length - 1) * startPct) / 100), pts.length - 1);
+      const markData = () => [
+        {
+          yAxis: visMax,
+          lineStyle: { color: '#8b93a1', type: 'dashed', width: 1 },
+          label: { formatter: `区间最高 ${visMax.toFixed(2)}（100%）`, position: 'insideStartTop', fontSize: 11, color: '#8b93a1' },
+        },
+        ...splits
+          .map((sp: any) => {
+            const idx = pts.findIndex((p: any) => p.d >= sp.d);
+            if (idx < 0) return null;
+            return {
+              xAxis: pts[idx].d,
+              lineStyle: { color: '#e8a23a', type: 'solid', width: 1 },
+              label: { formatter: `1:${sp.ratio} 拆分`, position: 'insideEndTop', fontSize: 11, color: '#e8a23a' },
+            };
+          })
+          .filter(Boolean),
+      ];
 
       const opts: any = {
         animationDuration: 400,
@@ -115,11 +142,11 @@ const { ver = String(Date.now()) } = Astro.props;
           formatter: (arr: any[]) => {
             const p = arr[0]?.data;
             if (!p) return '';
-            const pct = maxP.adj > 0 ? (p.adj / maxP.adj) * 100 : 0;
+            const pct = visMax > 0 ? (p.adj / visMax) * 100 : 0;
             return (
               `<b>${p.d}</b><br/>` +
               `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${BLUE};margin-right:6px"></span>总份额　<b>${Number(p.adj).toFixed(2)}</b> 亿份<br/>` +
-              `水位　<b>${pct.toFixed(1)}%</b>（占历史最高 ${maxP.adj.toFixed(2)}）` +
+              `水位　<b>${pct.toFixed(1)}%</b>（占区间最高 ${visMax.toFixed(2)}）` +
               (p.factor && p.factor !== 1 ? `<br/><span style="color:#8b93a1">原始 ${Number(p.shares).toFixed(2)} 亿份 × 复权因子 ${p.factor}</span>` : '')
             );
           },
@@ -157,7 +184,7 @@ const { ver = String(Date.now()) } = Astro.props;
           {
             type: 'value',
             min: 0,
-            max: yMax,
+            max: visMax,
             name: '亿份',
             nameTextStyle: { fontSize: 11, color: '#8b93a1', padding: [0, 0, 0, -30] },
             axisLabel: { fontSize: 11, color: '#8b93a1' },
@@ -187,29 +214,31 @@ const { ver = String(Date.now()) } = Astro.props;
               silent: true,
               symbol: 'none',
               animation: false,
-              data: [
-                {
-                  yAxis: maxP.adj,
-                  lineStyle: { color: '#8b93a1', type: 'dashed', width: 1 },
-                  label: { formatter: `历史最高 ${maxP.adj.toFixed(2)}（100%）`, position: 'insideStartTop', fontSize: 11, color: '#8b93a1' },
-                },
-                ...splits
-                  .map((sp: any) => {
-                    const idx = pts.findIndex((p: any) => p.d >= sp.d);
-                    if (idx < 0) return null;
-                    return {
-                      xAxis: pts[idx].d,
-                      lineStyle: { color: '#e8a23a', type: 'solid', width: 1 },
-                      label: { formatter: `1:${sp.ratio} 拆分`, position: 'insideEndTop', fontSize: 11, color: '#e8a23a' },
-                    };
-                  })
-                  .filter(Boolean),
-              ],
+              data: markData(),
             },
           },
         ],
       };
       chart.setOption(opts, true);
+
+      // 缩放/拖动后，按当前可见区间的最高份额重算纵轴与水位基准
+      chart.on('datazoom', () => {
+        const len = pts.length;
+        const dz = chart.getOption().dataZoom?.[0] || {};
+        let sv = dz.startValue != null ? +dz.startValue : Math.floor(((dz.start ?? 0) / 100) * (len - 1));
+        let ev = dz.endValue != null ? +dz.endValue : Math.ceil(((dz.end ?? 100) / 100) * (len - 1));
+        if (!isFinite(sv)) sv = 0;
+        if (!isFinite(ev)) ev = len - 1;
+        sv = Math.max(0, Math.min(len - 1, Math.floor(sv)));
+        ev = Math.max(sv, Math.min(len - 1, Math.ceil(ev)));
+        const nm = visMaxOf(sv, ev);
+        if (!nm || Math.abs(nm - visMax) < 0.0005) return;
+        visMax = nm;
+        chart.setOption({
+          yAxis: [{ max: visMax }, { max: 100 }],
+          series: [{ markLine: { data: markData() } }],
+        });
+      });
     }
 
     window.addEventListener('resize', () => chart && chart.resize());
@@ -379,20 +408,55 @@ const { ver = String(Date.now()) } = Astro.props;
   }
   @media (orientation: landscape) and (max-height: 560px) {
     .hld {
-      margin: 14px 0 6px;
+      margin: 6px 0 2px;
     }
     .hld .hld__head {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 2px;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
       margin-bottom: 4px;
+      flex-wrap: nowrap;
+    }
+    .hld .hld__head > div:first-child {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
+    }
+    .hld .hld__h {
+      font-size: 13px;
+      margin: 0;
+      white-space: nowrap;
+    }
+    .hld .hld__sub {
+      display: none;
+    }
+    .hld .hld__level {
+      margin-top: 0;
+      gap: 4px;
+      font-size: 10px;
+      flex-wrap: nowrap;
+    }
+    .hld .hld__level b {
+      font-size: 12px;
+    }
+    .hld .hld__bar {
+      width: 50px;
+    }
+    .hld .hld__lvmeta {
+      display: none;
     }
     .hld .hld__ctl {
-      gap: 4px;
-      justify-content: space-between;
+      flex: 1 1 auto;
+      min-width: 0;
+      gap: 3px;
+      justify-content: flex-end;
       flex-wrap: nowrap;
     }
     .hld .hld__seg {
+      flex: 1 1 auto;
+      min-width: 0;
       flex-wrap: nowrap;
       overflow-x: auto;
       gap: 3px;
@@ -402,34 +466,21 @@ const { ver = String(Date.now()) } = Astro.props;
       flex: 0 0 auto;
       gap: 2px;
     }
-    .hld .hld__h {
-      font-size: 15px;
-      margin: 0 0 3px;
-    }
-    .hld .hld__sub {
-      font-size: 11.5px;
-    }
-    .hld .hld__level {
-      margin-top: 4px;
-      gap: 6px;
-      font-size: 11.5px;
-    }
-    .hld .hld__level b {
-      font-size: 14px;
-    }
-    .hld .hld__bar {
-      width: 90px;
-    }
-    .hld .hld__lvmeta {
-      font-size: 11px;
-    }
     .hld .hld__btn,
     .hld .hld__p {
-      padding: 3px 8px;
-      font-size: 11px;
+      flex: 0 0 auto;
+      white-space: nowrap;
+      padding: 2px 6px;
+      font-size: 10px;
+      line-height: 1.35;
+      border-radius: 999px;
+    }
+    .hld .hld__p {
+      padding: 2px 5px;
+      border-radius: 5px;
     }
     .hld .hld__chart {
-      height: clamp(160px, 46vh, 230px);
+      height: clamp(170px, 48vh, 240px);
       padding: 4px 4px 0;
     }
     .hld .hld__note {

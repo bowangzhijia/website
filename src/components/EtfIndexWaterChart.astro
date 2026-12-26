@@ -101,6 +101,18 @@ const { ver = String(Date.now()) } = Astro.props;
       chart = echarts.init(el);
 
       const compact = window.innerHeight <= 560 && window.innerWidth > window.innerHeight;
+      const startPct = period === 'day' ? 70 : 0;
+      const visOf = (from: number, to: number) => {
+        let s = 0;
+        let px = 1;
+        for (let i = Math.max(0, from); i <= Math.min(pts.length - 1, to); i++) {
+          if (pts[i]?.s > s) s = pts[i].s;
+          if (pts[i]?.px > px) px = pts[i].px;
+        }
+        return { s: s || maxS, px };
+      };
+      let vis = visOf(Math.floor(((pts.length - 1) * startPct) / 100), pts.length - 1);
+      const waterData = () => pts.map((p: any) => ({ value: vis.s > 0 ? +((p.s / vis.s) * 100).toFixed(2) : 0, ...p }));
       const opts: any = {
         animationDuration: 400,
         grid: compact
@@ -113,7 +125,7 @@ const { ver = String(Date.now()) } = Astro.props;
           formatter: (arr: any[]) => {
             const p = arr[0]?.data;
             if (!p) return '';
-            const pct = maxS > 0 ? (p.s / maxS) * 100 : 0;
+            const pct = vis.s > 0 ? (p.s / vis.s) * 100 : 0;
             return (
               `<b>${p.d}</b><br/>` +
               `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${ORANGE};margin-right:6px"></span>指数　<b>${Number(p.px).toFixed(2)}</b><br/>` +
@@ -156,7 +168,7 @@ const { ver = String(Date.now()) } = Astro.props;
             type: 'value',
             name: '指数',
             min: 0,
-            max: maxPx,
+            max: vis.px,
             nameTextStyle: { fontSize: 11, color: '#8b93a1', padding: [0, 0, 0, -30] },
             axisLabel: { fontSize: 11, color: '#8b93a1' },
             splitLine: { lineStyle: { color: '#eef1f5' } },
@@ -193,11 +205,30 @@ const { ver = String(Date.now()) } = Astro.props;
             lineStyle: { width: 1.4, color: BLUE },
             itemStyle: { color: BLUE },
             areaStyle: { color: BLUE, opacity: 0.16 },
-            data: pts.map((p: any) => ({ value: maxS > 0 ? +((p.s / maxS) * 100).toFixed(2) : 0, ...p })),
+            data: waterData(),
           },
         ],
       };
       chart.setOption(opts, true);
+
+      // 缩放/拖动后按可见区间重算指数轴与水位基准
+      chart.on('datazoom', () => {
+        const len = pts.length;
+        const dz = chart.getOption().dataZoom?.[0] || {};
+        let sv = dz.startValue != null ? +dz.startValue : Math.floor(((dz.start ?? 0) / 100) * (len - 1));
+        let ev = dz.endValue != null ? +dz.endValue : Math.ceil(((dz.end ?? 100) / 100) * (len - 1));
+        if (!isFinite(sv)) sv = 0;
+        if (!isFinite(ev)) ev = len - 1;
+        sv = Math.max(0, Math.min(len - 1, Math.floor(sv)));
+        ev = Math.max(sv, Math.min(len - 1, Math.ceil(ev)));
+        const nv = visOf(sv, ev);
+        if (Math.abs(nv.s - vis.s) < 0.0005 && Math.abs(nv.px - vis.px) < 0.0005) return;
+        vis = nv;
+        chart.setOption({
+          yAxis: [{ max: vis.px }, { max: 100 }],
+          series: [{}, { data: waterData() }],
+        });
+      });
     }
 
     window.addEventListener('resize', () => chart && chart.resize());
@@ -369,20 +400,55 @@ const { ver = String(Date.now()) } = Astro.props;
   }
   @media (orientation: landscape) and (max-height: 560px) {
     .iwc {
-      margin: 14px 0 6px;
+      margin: 6px 0 2px;
     }
     .iwc .iwc__head {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 2px;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
       margin-bottom: 4px;
+      flex-wrap: nowrap;
+    }
+    .iwc .iwc__head > div:first-child {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
+    }
+    .iwc .iwc__h {
+      font-size: 13px;
+      margin: 0;
+      white-space: nowrap;
+    }
+    .iwc .iwc__sub {
+      display: none;
+    }
+    .iwc .iwc__level {
+      margin-top: 0;
+      gap: 4px;
+      font-size: 10px;
+      flex-wrap: nowrap;
+    }
+    .iwc .iwc__level b {
+      font-size: 12px;
+    }
+    .iwc .iwc__bar {
+      width: 50px;
+    }
+    .iwc .iwc__lvmeta {
+      display: none;
     }
     .iwc .iwc__ctl {
-      gap: 4px;
-      justify-content: space-between;
+      flex: 1 1 auto;
+      min-width: 0;
+      gap: 3px;
+      justify-content: flex-end;
       flex-wrap: nowrap;
     }
     .iwc .iwc__seg {
+      flex: 1 1 auto;
+      min-width: 0;
       flex-wrap: nowrap;
       overflow-x: auto;
       gap: 3px;
@@ -391,34 +457,21 @@ const { ver = String(Date.now()) } = Astro.props;
       flex: 0 0 auto;
       gap: 2px;
     }
-    .iwc .iwc__h {
-      font-size: 15px;
-      margin: 0 0 3px;
-    }
-    .iwc .iwc__sub {
-      font-size: 11.5px;
-    }
-    .iwc .iwc__level {
-      margin-top: 4px;
-      gap: 6px;
-      font-size: 11.5px;
-    }
-    .iwc .iwc__level b {
-      font-size: 14px;
-    }
-    .iwc .iwc__bar {
-      width: 90px;
-    }
-    .iwc .iwc__lvmeta {
-      font-size: 11px;
-    }
     .iwc .iwc__btn,
     .iwc .iwc__p {
-      padding: 3px 8px;
-      font-size: 11px;
+      flex: 0 0 auto;
+      white-space: nowrap;
+      padding: 2px 6px;
+      font-size: 10px;
+      line-height: 1.35;
+      border-radius: 999px;
+    }
+    .iwc .iwc__p {
+      padding: 2px 5px;
+      border-radius: 5px;
     }
     .iwc .iwc__chart {
-      height: clamp(160px, 46vh, 230px);
+      height: clamp(170px, 48vh, 240px);
       padding: 4px 4px 0;
     }
     .iwc .iwc__note {

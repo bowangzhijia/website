@@ -1,8 +1,8 @@
 ---
 /**
- * 行业历年涨跌幅热力图
+ * 行业历年涨跌幅热力图（行=年份，列=行业）
  * - 每年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1，最新年为今年以来
- * - 默认按最新一年排序，点任意年份表头可换年份排序
+ * - 列默认按最新一年涨跌幅从高到低排，点年份行可换年份排序
  * 数据：industry-returns.json（scripts/industry-returns.mjs 生成）
  */
 interface Props {
@@ -17,9 +17,7 @@ const { ver = String(Date.now()) } = Astro.props;
       <h2 class="ir__h">行业历年涨跌幅</h2>
       <p class="ir__sub" data-sub>加载中…</p>
     </div>
-    <div class="ir__ctl">
-      <span class="ir__hint">点年份表头可切换排序</span>
-    </div>
+    <span class="ir__hint">点年份可切换排序</span>
   </div>
   <div class="ir__wrap">
     <table class="ir__tb">
@@ -28,7 +26,7 @@ const { ver = String(Date.now()) } = Astro.props;
     </table>
   </div>
   <p class="ir__note">
-    口径：自然年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1（最新一年为今年以来，按最新交易日收盘）。红涨绿跌，底色越深幅度越大；为价格指数，不含分红。
+    单位：%。自然年涨跌幅 = 年末收盘 ÷ 上年末收盘 − 1（最新一年为今年以来，按最新交易日收盘）。红涨绿跌，底色越深幅度越大；为价格指数，不含分红。列已按所选年份从高到低排序。
   </p>
 </section>
 
@@ -44,26 +42,18 @@ const { ver = String(Date.now()) } = Astro.props;
     let sortYear = '';
     let sortDir = -1;
 
-    const fmt = (v: number | null | undefined) => (v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(2) + '%');
-
     function cellStyle(v: number | null | undefined) {
       if (v == null) return '';
-      const a = Math.min(0.45, 0.06 + Math.abs(v) / 40);
+      const a = Math.min(0.5, 0.06 + Math.abs(v) / 40);
       const rgb = v >= 0 ? '217,45,32' : '18,138,78';
       return `background:rgba(${rgb},${a.toFixed(2)})`;
     }
+    function fmt(v: number | null | undefined) {
+      if (v == null) return '—';
+      return (v > 0 ? '+' : '') + v.toFixed(1);
+    }
 
     function render() {
-      const headCells = ['<th class="ir__th ir__th--name">行业</th>']
-        .concat(
-          years.map(
-            (y) =>
-              `<th class="ir__th ir__th--y${y === sortYear ? ' is-sort' : ''}" data-y="${y}" role="button" tabindex="0">${y}${y === sortYear ? (sortDir < 0 ? ' ↓' : ' ↑') : ''}</th>`
-          )
-        )
-        .join('');
-      head.innerHTML = `<tr>${headCells}</tr>`;
-
       const sorted = [...items].sort((a, b) => {
         const av = a.returns?.[sortYear];
         const bv = b.returns?.[sortYear];
@@ -73,19 +63,30 @@ const { ver = String(Date.now()) } = Astro.props;
         return (av - bv) * sortDir;
       });
 
-      body.innerHTML = sorted
-        .map((it) => {
-          const tds = years
-            .map((y) => {
+      head.innerHTML =
+        '<tr><th class="ir__th ir__th--y">年份</th>' +
+        sorted
+          .map(
+            (it) =>
+              `<th class="ir__th ir__th--ind"><span class="ir__vt">${it.name}</span></th>`
+          )
+          .join('') +
+        '</tr>';
+
+      body.innerHTML = years
+        .map((y) => {
+          const rowHead = `<th class="ir__th ir__th--y${y === sortYear ? ' is-sort' : ''}" data-y="${y}" role="button" tabindex="0">${y}${y === sortYear ? (sortDir < 0 ? '↓' : '↑') : ''}</th>`;
+          const tds = sorted
+            .map((it) => {
               const v = it.returns?.[y];
-              return `<td class="ir__td r" style="${cellStyle(v)}">${fmt(v)}</td>`;
+              return `<td class="ir__td" style="${cellStyle(v)}">${fmt(v)}</td>`;
             })
             .join('');
-          return `<tr><td class="ir__td ir__td--name">${it.name}</td>${tds}</tr>`;
+          return `<tr>${rowHead}${tds}</tr>`;
         })
         .join('');
 
-      head.querySelectorAll<HTMLElement>('.ir__th--y').forEach((th) => {
+      body.querySelectorAll<HTMLElement>('.ir__th--y').forEach((th) => {
         const go = () => {
           const y = th.dataset.y!;
           if (sortYear === y) sortDir = -sortDir;
@@ -110,11 +111,10 @@ const { ver = String(Date.now()) } = Astro.props;
       .then((j) => {
         items = (j.items || []).filter((x: any) => x.ok !== false);
         if (!items.length) return;
-        // 最新年在最左边，方便先看当年；同时保持完整年份列
-        years = [...(j.years || [])].reverse();
+        years = [...(j.years || [])].reverse(); // 最新年在最上面
         sortYear = years[0] || '';
         sortDir = -1;
-        sub.textContent = `${items.length} 个行业 · 数据截至 ${j.latestDate || ''} · 默认按 ${sortYear} 年涨跌幅排序`;
+        sub.textContent = `${items.length} 个行业 · 数据截至 ${j.latestDate || ''} · 列按 ${sortYear} 年涨跌幅排序`;
         render();
       })
       .catch(() => {});
@@ -147,7 +147,8 @@ const { ver = String(Date.now()) } = Astro.props;
     color: var(--muted);
   }
   .ir .ir__wrap {
-    overflow-x: auto;
+    overflow: auto;
+    max-height: 78vh;
     border: 1px solid var(--hairline);
     border-radius: 10px;
     background: var(--card, transparent);
@@ -155,49 +156,57 @@ const { ver = String(Date.now()) } = Astro.props;
   }
   .ir .ir__tb {
     width: 100%;
-    border-collapse: collapse;
-    font-size: 12px;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 11px;
     white-space: nowrap;
   }
   .ir .ir__th,
   .ir .ir__td {
-    padding: 6px 9px;
-    text-align: right;
+    padding: 4px 5px;
+    text-align: center;
     border-bottom: 1px solid var(--hairline);
     font-variant-numeric: tabular-nums;
   }
   .ir .ir__th {
-    position: sticky;
-    top: 0;
-    background: var(--thead-fill, var(--surface, #fff));
     color: var(--muted);
     font-weight: 600;
-    font-size: 12px;
-    z-index: 2;
+    background: var(--thead-fill, var(--surface, #fff));
+  }
+  .ir .ir__th--y {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    text-align: left;
+    padding: 4px 8px;
+    min-width: 42px;
     cursor: pointer;
     user-select: none;
   }
-  .ir .ir__th--name {
-    text-align: left;
-    cursor: default;
-  }
-  .ir .ir__th.is-sort {
+  .ir .ir__th--y.is-sort {
     color: var(--accent);
   }
-  .ir .ir__td--name {
+  .ir thead .ir__th--ind {
     position: sticky;
-    left: 0;
-    background: var(--surface, #fff);
-    text-align: left;
-    font-weight: 600;
-    z-index: 1;
+    top: 0;
+    z-index: 2;
+    padding: 4px 2px;
+    vertical-align: bottom;
+    height: 62px;
+    min-width: 27px;
   }
-  .ir .ir__th--name {
-    left: 0;
-    z-index: 3;
+  .ir .ir__vt {
+    display: inline-block;
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    letter-spacing: 1px;
+    font-size: 10.5px;
+    line-height: 1.1;
+    white-space: nowrap;
   }
   .ir .ir__td {
-    color: var(--text, inherit);
+    font-size: 10.5px;
+    min-width: 32px;
   }
   .ir .ir__note {
     margin: 8px 0 0;
@@ -205,13 +214,74 @@ const { ver = String(Date.now()) } = Astro.props;
     color: var(--muted);
     line-height: 1.6;
   }
+  /* 手机竖屏：保持横向可滚动 */
   @media (max-width: 560px) {
     .ir .ir__tb {
-      font-size: 11px;
+      font-size: 10px;
+    }
+    .ir .ir__td {
+      min-width: 30px;
+      padding: 3px 3px;
+      font-size: 10px;
+    }
+    .ir thead .ir__th--ind {
+      min-width: 24px;
+      height: 56px;
+    }
+    .ir .ir__vt {
+      font-size: 9.5px;
+    }
+  }
+  /* 手机横屏：整张表压进一屏，列用竖排文字 */
+  @media (orientation: landscape) and (max-height: 560px) {
+    .ir {
+      margin: 6px 0 2px;
+    }
+    .ir .ir__head {
+      margin-bottom: 3px;
+      gap: 6px;
+    }
+    .ir .ir__h {
+      font-size: 13px;
+      margin: 0;
+    }
+    .ir .ir__sub,
+    .ir .ir__hint {
+      font-size: 10px;
+    }
+    .ir .ir__wrap {
+      max-height: calc(100vh - 110px);
+      border-radius: 8px;
+    }
+    .ir .ir__tb {
+      font-size: 9px;
     }
     .ir .ir__th,
     .ir .ir__td {
-      padding: 5px 7px;
+      padding: 1px 2px;
+      line-height: 1.15;
+    }
+    .ir .ir__th--y {
+      min-width: 34px;
+      padding: 1px 5px;
+      font-size: 9.5px;
+    }
+    .ir thead .ir__th--ind {
+      height: 46px;
+      min-width: 21px;
+      padding: 2px 1px;
+    }
+    .ir .ir__vt {
+      font-size: 9px;
+      letter-spacing: 0;
+    }
+    .ir .ir__td {
+      min-width: 24px;
+      font-size: 9px;
+      padding: 1px 2px;
+    }
+    .ir .ir__note {
+      display: none;
     }
   }
 </style>
