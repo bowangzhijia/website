@@ -70,6 +70,29 @@ const { ver = String(Date.now()) } = Astro.props;
       return d.slice(0, 4);
     }
 
+    function downsample(pts: any[], key: string, maxN: number) {
+      if (pts.length <= maxN) return pts;
+      const bucket = pts.length / maxN;
+      const out: any[] = [];
+      for (let k = 0; k < maxN; k++) {
+        const st = Math.floor(k * bucket);
+        const en = Math.min(pts.length, Math.floor((k + 1) * bucket));
+        if (en <= st) continue;
+        let mi = st;
+        let ma = st;
+        for (let i = st + 1; i < en; i++) {
+          if (pts[i][key] < pts[mi][key]) mi = i;
+          if (pts[i][key] > pts[ma][key]) ma = i;
+        }
+        if (mi === ma) out.push(pts[mi]);
+        else if (mi < ma) out.push(pts[mi], pts[ma]);
+        else out.push(pts[ma], pts[mi]);
+      }
+      const last = pts[pts.length - 1];
+      if (out[out.length - 1] !== last) out.push(last);
+      return out;
+    }
+
     function render() {
       const f = seriesMap[cur];
       if (!f) return;
@@ -93,7 +116,8 @@ const { ver = String(Date.now()) } = Astro.props;
       // 周期取每期最后一个交易日
       const m = new Map<string, any>();
       for (const x of all) m.set(keyOf(x.d, period), x);
-      const pts = [...m.values()];
+      const narrow = window.innerWidth <= 900;
+      const pts = downsample([...m.values()], 's', narrow ? 320 : 2000);
 
       if (!box.querySelector('[data-ec]')) box.innerHTML = '<div data-ec style="width:100%;height:100%"></div>';
       const el = box.querySelector<HTMLElement>('[data-ec]')!;
@@ -113,7 +137,7 @@ const { ver = String(Date.now()) } = Astro.props;
       let vis = { s: maxS, px: maxPx };
       const waterData = () => pts.map((p: any) => ({ value: vis.s > 0 ? +((p.s / vis.s) * 100).toFixed(2) : 0, ...p }));
       const opts: any = {
-        animationDuration: 200,
+        animationDuration: window.innerWidth <= 900 ? 0 : 200,
         grid: compact
           ? { left: 50, right: 44, top: 22, bottom: 48 }
           : { left: 58, right: 54, top: 34, bottom: 74 },
@@ -195,7 +219,7 @@ const { ver = String(Date.now()) } = Astro.props;
             type: 'line',
             sampling: 'lttb',
             yAxisIndex: 0,
-            smooth: 0.2,
+            smooth: window.innerWidth <= 900 ? false : 0.2,
             symbol: 'none',
             showSymbol: false,
             lineStyle: { width: 1.3, color: ORANGE },
@@ -207,7 +231,7 @@ const { ver = String(Date.now()) } = Astro.props;
             type: 'line',
             sampling: 'lttb',
             yAxisIndex: 1,
-            smooth: 0.2,
+            smooth: window.innerWidth <= 900 ? false : 0.2,
             symbol: 'none',
             showSymbol: false,
             lineStyle: { width: 1.4, color: BLUE },

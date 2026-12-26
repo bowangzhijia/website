@@ -75,12 +75,36 @@ const { ver = String(Date.now()) } = Astro.props;
       return [...m.values()];
     }
 
+    function downsample(pts: any[], key: string, maxN: number) {
+      if (pts.length <= maxN) return pts;
+      const bucket = pts.length / maxN;
+      const out: any[] = [];
+      for (let k = 0; k < maxN; k++) {
+        const st = Math.floor(k * bucket);
+        const en = Math.min(pts.length, Math.floor((k + 1) * bucket));
+        if (en <= st) continue;
+        let mi = st;
+        let ma = st;
+        for (let i = st + 1; i < en; i++) {
+          if (pts[i][key] < pts[mi][key]) mi = i;
+          if (pts[i][key] > pts[ma][key]) ma = i;
+        }
+        if (mi === ma) out.push(pts[mi]);
+        else if (mi < ma) out.push(pts[mi], pts[ma]);
+        else out.push(pts[ma], pts[mi]);
+      }
+      const last = pts[pts.length - 1];
+      if (out[out.length - 1] !== last) out.push(last);
+      return out;
+    }
+
     function render() {
       const f = funds[cur];
       if (!f) return;
       const all = f.points || [];
       const splits: any[] = f.splits || [];
-      const pts = aggregate(all, period);
+      const narrow = window.innerWidth <= 900;
+      const pts = downsample(aggregate(all, period), 'adj', narrow ? 320 : 2000);
       if (f.kind === 'basket') {
         sub.textContent = `${f.name}合计 · 成员 ${f.members} 只 · 日合计份额 ${all.length} 天`;
       } else {
@@ -133,7 +157,7 @@ const { ver = String(Date.now()) } = Astro.props;
       ];
 
       const opts: any = {
-        animationDuration: 200,
+        animationDuration: window.innerWidth <= 900 ? 0 : 200,
         grid: compact
           ? { left: 46, right: 44, top: 18, bottom: 50 }
           : { left: 54, right: 52, top: 26, bottom: 74 },
@@ -212,7 +236,7 @@ const { ver = String(Date.now()) } = Astro.props;
             name: '总份额',
             type: 'line',
             sampling: 'lttb',
-            smooth: 0.2,
+            smooth: window.innerWidth <= 900 ? false : 0.2,
             symbol: 'none',
             showSymbol: false,
             lineStyle: { width: 1.4, color: BLUE },
