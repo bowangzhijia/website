@@ -147,8 +147,8 @@ const { ver = String(Date.now()) } = Astro.props;
     color: var(--muted);
   }
   .ir .ir__wrap {
-    overflow: auto;
-    max-height: 78vh;
+    overflow-x: auto;
+    overflow-y: visible;
     border: 1px solid var(--hairline);
     border-radius: 10px;
     background: var(--card, transparent);
@@ -184,6 +184,11 @@ const { ver = String(Date.now()) } = Astro.props;
     user-select: none;
     background: var(--surface, #fff);
     box-shadow: 1px 0 0 var(--hairline);
+  }
+  .ir thead .ir__th--y {
+    top: 0;
+    z-index: 6;
+    cursor: default;
   }
   .ir .ir__th--y.is-sort {
     color: var(--accent);
@@ -234,53 +239,53 @@ const { ver = String(Date.now()) } = Astro.props;
       font-size: 9.5px;
     }
   }
-  /* 手机横屏：整张表压进一屏，列用竖排文字 */
+  /* 手机横屏：所有年份都在一屏，列用竖排文字 */
   @media (orientation: landscape) and (max-height: 560px) {
     .ir {
-      margin: 6px 0 2px;
+      margin: 4px 0 2px;
     }
     .ir .ir__head {
-      margin-bottom: 3px;
+      margin-bottom: 2px;
       gap: 6px;
     }
     .ir .ir__h {
-      font-size: 13px;
+      font-size: 12px;
       margin: 0;
     }
     .ir .ir__sub,
     .ir .ir__hint {
-      font-size: 10px;
+      display: none;
     }
     .ir .ir__wrap {
-      max-height: calc(100vh - 110px);
       border-radius: 8px;
     }
     .ir .ir__tb {
-      font-size: 9px;
+      font-size: 8px;
     }
     .ir .ir__th,
     .ir .ir__td {
-      padding: 1px 2px;
-      line-height: 1.15;
+      padding: 0.5px 1px;
+      line-height: 1.05;
     }
     .ir .ir__th--y {
-      min-width: 34px;
-      padding: 1px 5px;
-      font-size: 9.5px;
+      min-width: 30px;
+      padding: 0.5px 4px;
+      font-size: 8.5px;
     }
     .ir thead .ir__th--ind {
-      height: 46px;
+      height: 34px;
       min-width: 21px;
-      padding: 2px 1px;
+      padding: 1px;
     }
     .ir .ir__vt {
-      font-size: 9px;
+      font-size: 8px;
       letter-spacing: 0;
+      line-height: 1.05;
     }
     .ir .ir__td {
-      min-width: 24px;
-      font-size: 9px;
-      padding: 1px 2px;
+      min-width: 23px;
+      font-size: 8px;
+      padding: 0.5px 1px;
     }
     .ir .ir__note {
       display: none;
