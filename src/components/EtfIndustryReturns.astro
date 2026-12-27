@@ -149,7 +149,7 @@ const { ver = String(Date.now()) } = Astro.props;
   .ir .ir__wrap {
     overflow-x: auto;
     overflow-y: visible;
-    border: 1px solid var(--hairline);
+    border: 1px solid #000;
     border-radius: 10px;
     background: var(--card, transparent);
     -webkit-overflow-scrolling: touch;
@@ -165,7 +165,8 @@ const { ver = String(Date.now()) } = Astro.props;
   .ir .ir__td {
     padding: 4px 5px;
     text-align: center;
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: 1px solid #000;
+    border-right: 1px solid #000;
     font-variant-numeric: tabular-nums;
   }
   .ir .ir__th {
@@ -177,13 +178,14 @@ const { ver = String(Date.now()) } = Astro.props;
     position: sticky;
     left: 0;
     z-index: 5;
+    border-left: 1px solid #000;
     text-align: left;
     padding: 4px 8px;
     min-width: 42px;
     cursor: pointer;
     user-select: none;
     background: var(--surface, #fff);
-    box-shadow: 1px 0 0 var(--hairline);
+    box-shadow: 1px 0 0 #000;
   }
   .ir thead .ir__th--y {
     top: 0;
