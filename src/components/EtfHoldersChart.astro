@@ -311,7 +311,7 @@ const { ver = String(Date.now()) } = Astro.props;
         }
         const ids = [...(BK_IDS.includes('hs300') ? ['hs300'] : []), ...ETF_IDS, ...BK_IDS.filter((id) => id !== 'hs300')];
         if (!ids.length) return;
-        cur = ids.includes('510300') ? '510300' : ids[0];
+        cur = ids.includes('hs300') ? 'hs300' : ids[0];
         listEl.innerHTML = ids
           .map((id) => `<button type="button" class="hld__btn${id === cur ? ' is-on' : ''}" data-id="${id}" aria-pressed="${id === cur}">${items[id].name}</button>`)
           .join('');
