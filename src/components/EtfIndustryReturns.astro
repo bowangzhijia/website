@@ -26,7 +26,7 @@ const { ver = String(Date.now()) } = Astro.props;
     </table>
   </div>
   <p class="ir__note">
-    单位：%。自然年涨跌幅 = 当年最后交易日收盘 ÷ 当年第一个交易日收盘 − 1（最新一年用最新收盘 ÷ 当年首个交易日收盘）。红涨绿跌，底色越深幅度越大；优先用指数行情，价格为价格指数，不含分红。列已按所选年份从高到低排序；第一行指数、第二行对应全市场规模最大的ETF（表头竖排并同格显示）。
+    单位：%。自然年涨跌幅 = 当年最后交易日收盘 ÷ 当年第一个交易日收盘 − 1（最新一年用最新收盘 ÷ 当年首个交易日收盘）。红涨绿跌（与K线一致）；优先用指数行情，价格为价格指数，不含分红。列已按所选年份从高到低排序；第一行指数、第二行对应全市场规模最大的ETF（表头竖排并同格显示）。
   </p>
 </section>
 
@@ -44,9 +44,9 @@ const { ver = String(Date.now()) } = Astro.props;
 
     function cellStyle(v: number | null | undefined) {
       if (v == null) return '';
-      const a = Math.min(0.5, 0.06 + Math.abs(v) / 40);
-      const rgb = v >= 0 ? '217,45,32' : '18,138,78';
-      return `background:rgba(${rgb},${a.toFixed(2)})`;
+      if (v > 0) return 'background:#d92d20;color:#fff';
+      if (v < 0) return 'background:#128a4e;color:#fff';
+      return '';
     }
     function fmt(v: number | null | undefined) {
       if (v == null) return '—';
