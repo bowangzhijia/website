@@ -309,7 +309,7 @@ const { ver = String(Date.now()) } = Astro.props;
             points: (b.points || []).map((x: any) => ({ d: x.d, adj: x.s, shares: x.s, factor: 1 })),
           };
         }
-        const ids = [...ETF_IDS, ...BK_IDS];
+        const ids = [...(BK_IDS.includes('hs300') ? ['hs300'] : []), ...ETF_IDS, ...BK_IDS.filter((id) => id !== 'hs300')];
         if (!ids.length) return;
         cur = ids.includes('510300') ? '510300' : ids[0];
         listEl.innerHTML = ids
