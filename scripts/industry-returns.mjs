@@ -122,6 +122,32 @@ async function fetchEM(secid) {
   return [];
 }
 
+async function fetchYahoo(symbol) {
+  if (!symbol) return [];
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?period1=1388534400&period2=1798761600&interval=1d`;
+  for (let k = 0; k < 3; k++) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
+      const j = await r.json();
+      const res = j.chart?.result?.[0];
+      const ts = res?.timestamp || [];
+      const closes = res?.indicators?.quote?.[0]?.close || [];
+      const pts = [];
+      for (let i = 0; i < ts.length; i++) {
+        const c = closes[i];
+        if (!c || c <= 0) continue;
+        const d = new Date(ts[i] * 1000).toISOString().slice(0, 10);
+        pts.push([d, c]);
+      }
+      if (pts.length) return pts;
+    } catch {}
+    await sleep(400);
+  }
+  return [];
+}
+
+const YAHOO = { SOX: '^SOX', KS11: '^KS11' };
+
 async function fetchCSI(code, start = '20130101', end = '20261225') {
   const url = `https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=${code}&startDate=${start}&endDate=${end}`;
   for (let k = 0; k < 3; k++) {
@@ -218,6 +244,10 @@ for (const [name, code, etf, etfCode] of LIST) {
   // 3) 新浪指数本身兜底
   if (!pts.length && INDEX_SINA[code]) {
     pts = await fetchSina(INDEX_SINA[code]);
+  }
+  // 3.5) 海外指数用 Yahoo 行情兜底
+  if (!pts.length && YAHOO[code]) {
+    pts = await fetchYahoo(YAHOO[code]);
   }
   // 4) 实在没有指数行情再回退到对应规模最大ETF
   if (!pts.length) {
