@@ -44,13 +44,13 @@ const { ver = String(Date.now()) } = Astro.props;
 
     function cellStyle(v: number | null | undefined) {
       if (v == null) return '';
-      if (v > 0) return 'background:#d92d20;color:#fff';
-      if (v < 0) return 'background:#128a4e;color:#fff';
+      if (v > 0) return 'background:#ff3b30;color:#fff';
+      if (v < 0) return 'background:#22c55e;color:#fff';
       return '';
     }
     function fmt(v: number | null | undefined) {
       if (v == null) return '—';
-      return (v > 0 ? '+' : '') + v.toFixed(1);
+      return (v > 0 ? '+' : '') + v.toFixed(1) + '%';
     }
 
     function render() {
@@ -225,7 +225,8 @@ const { ver = String(Date.now()) } = Astro.props;
   }
   .ir .ir__td {
     font-size: 10.5px;
-    min-width: 32px;
+    min-width: 38px;
+    font-weight: 600;
   }
   .ir .ir__note {
     margin: 8px 0 0;
@@ -239,7 +240,7 @@ const { ver = String(Date.now()) } = Astro.props;
       font-size: 10px;
     }
     .ir .ir__td {
-      min-width: 30px;
+      min-width: 36px;
       padding: 3px 3px;
       font-size: 10px;
     }
