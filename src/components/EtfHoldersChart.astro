@@ -184,14 +184,14 @@ const { ver = String(Date.now()) } = Astro.props;
           },
         },
         dataZoom: [
-          { type: 'inside', xAxisIndex: 0, filterMode: 'none', start: period === 'day' ? 70 : 0, end: 100 },
+          { type: 'inside', xAxisIndex: 0, filterMode: 'none', start: 0, end: 100 },
           {
             type: 'slider',
             xAxisIndex: 0,
             height: compact ? 12 : 16,
             bottom: compact ? 5 : 10,
             filterMode: 'none',
-            start: period === 'day' ? 70 : 0,
+            start: 0,
             end: 100,
             borderColor: '#d9dde4',
             fillerColor: 'rgba(47,111,237,0.12)',
