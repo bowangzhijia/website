@@ -1533,6 +1533,17 @@ const n2 = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2);
   }
 </style>
 <style is:global>
+  .hld .hld__titlebar,
+  .iwc .iwc__titlebar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .hld .hld__titlebar .hld__h,
+  .iwc .iwc__titlebar .iwc__h {
+    margin: 0;
+  }
   .shot-btn {
     padding: 3px 9px;
     border: 1px solid var(--border, var(--hairline));

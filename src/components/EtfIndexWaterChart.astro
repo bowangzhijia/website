@@ -14,7 +14,7 @@ const { ver = String(Date.now()) } = Astro.props;
 <section class="iwc" data-iwc data-ver={ver}>
   <div class="iwc__head">
     <div>
-      <h2 class="iwc__h">份额水位 × 指数走势</h2>
+      <div class="iwc__titlebar"><h2 class="iwc__h">份额水位 × 指数走势</h2><button class="shot-btn" type="button" data-shot="self" data-name="份额水位×指数">保存图片</button></div>
       <p class="iwc__sub" data-sub>加载中…</p>
       <div class="iwc__level" data-level></div>
     </div>
@@ -27,7 +27,6 @@ const { ver = String(Date.now()) } = Astro.props;
         <button class="iwc__p" type="button" data-p="quarter" aria-pressed="false">季</button>
         <button class="iwc__p" type="button" data-p="year" aria-pressed="false">年</button>
       </div>
-      <button class="shot-btn" type="button" data-shot="self" data-name="份额水位×指数">保存图片</button>
     </div>
   </div>
   <div class="iwc__chart" data-chart><div class="iwc__loading">加载中…</div></div>

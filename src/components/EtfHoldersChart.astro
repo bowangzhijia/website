@@ -14,7 +14,7 @@ const { ver = String(Date.now()) } = Astro.props;
 <section class="hld" data-holders data-ver={ver}>
   <div class="hld__head">
     <div>
-      <h2 class="hld__h">份额水位图</h2>
+      <div class="hld__titlebar"><h2 class="hld__h">份额水位图</h2><button class="shot-btn" type="button" data-shot="self" data-name="份额水位图">保存图片</button></div>
       <p class="hld__sub" data-sub>沪深300ETF华泰柏瑞（510300）</p>
       <div class="hld__level" data-level></div>
     </div>
@@ -27,7 +27,6 @@ const { ver = String(Date.now()) } = Astro.props;
         <button class="hld__p" type="button" data-p="quarter" aria-pressed="false">季</button>
         <button class="hld__p" type="button" data-p="year" aria-pressed="false">年</button>
       </div>
-      <button class="shot-btn" type="button" data-shot="self" data-name="份额水位图">保存图片</button>
     </div>
   </div>
   <div class="hld__chart" data-chart><div class="hld__loading">加载中…</div></div>

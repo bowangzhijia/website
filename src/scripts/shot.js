@@ -6,21 +6,22 @@
  */
 export async function saveShot(el, name = '截图') {
   if (!el) return;
-  const { default: html2canvas } = await import('html2canvas');
+  const { toPng } = await import('html-to-image');
   let bodyBg = getComputedStyle(document.body).backgroundColor;
   if (!bodyBg || bodyBg === 'rgba(0, 0, 0, 0)' || bodyBg === 'transparent') bodyBg = '#ffffff';
-  const canvas = await html2canvas(el, {
-    backgroundColor: bodyBg,
-    scale: Math.max(3, window.devicePixelRatio || 1),
-    useCORS: true,
-    logging: false,
-    onclone(doc) {
-      doc.querySelectorAll('.shot-btn').forEach((b) => {
-        b.style.visibility = 'hidden';
-      });
-    },
-  });
-  const url = canvas.toDataURL('image/png');
+  const btns = [...el.querySelectorAll('.shot-btn')];
+  const saved = btns.map((b) => b.style.visibility);
+  btns.forEach((b) => (b.style.visibility = 'hidden'));
+  let url = '';
+  try {
+    url = await toPng(el, {
+      backgroundColor: bodyBg,
+      pixelRatio: Math.max(3, window.devicePixelRatio || 1),
+      cacheBust: true,
+    });
+  } finally {
+    btns.forEach((b, i) => (b.style.visibility = saved[i] || ''));
+  }
   const date = new Date().toISOString().slice(0, 10);
   const filename = `${name}-${date}.png`;
 
