@@ -14,7 +14,7 @@ const { ver = String(Date.now()) } = Astro.props;
 <section class="hld" data-holders data-ver={ver}>
   <div class="hld__head">
     <div>
-      <div class="hld__titlebar"><h2 class="hld__h">份额水位图</h2><button class="shot-btn" type="button" data-shot="self" data-name="份额水位图">保存图片</button></div>
+      <h2 class="hld__h">份额水位图</h2>
       <p class="hld__sub" data-sub>沪深300ETF华泰柏瑞（510300）</p>
       <div class="hld__level" data-level></div>
     </div>
@@ -504,7 +504,7 @@ const { ver = String(Date.now()) } = Astro.props;
       flex-wrap: wrap;
     }
     .hld .hld__seg {
-      flex: 1 1 100%;
+      flex: 1 1 auto;
       min-width: 0;
       flex-wrap: wrap;
       overflow: visible;
