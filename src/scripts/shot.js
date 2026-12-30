@@ -7,38 +7,19 @@
 export async function saveShot(el, name = '截图') {
   if (!el) return;
   const { default: html2canvas } = await import('html2canvas');
-  const w = Math.max(el.scrollWidth, el.clientWidth);
-  const h = Math.max(el.scrollHeight, el.clientHeight);
-  const sid = 'shot_' + Date.now();
-  el.setAttribute('data-shot-target', sid);
   let bodyBg = getComputedStyle(document.body).backgroundColor;
   if (!bodyBg || bodyBg === 'rgba(0, 0, 0, 0)' || bodyBg === 'transparent') bodyBg = '#ffffff';
-  let canvas;
-  try {
-    canvas = await html2canvas(el, {
-      backgroundColor: bodyBg,
-      scale: Math.min(2, Math.max(1.5, window.devicePixelRatio || 1)),
-      width: w,
-      height: h,
-      windowWidth: Math.max(w + 32, window.innerWidth),
-      windowHeight: Math.max(h + 32, window.innerHeight),
-      scrollX: 0,
-      scrollY: -window.scrollY,
-      useCORS: true,
-      logging: false,
-      onclone(doc) {
-        doc.querySelectorAll('.shot-btn').forEach((b) => (b.style.display = 'none'));
-        const t = doc.querySelector(`[data-shot-target="${sid}"]`);
-        if (t) {
-          t.style.width = w + 'px';
-          t.style.maxWidth = 'none';
-          t.style.overflow = 'visible';
-        }
-      },
-    });
-  } finally {
-    el.removeAttribute('data-shot-target');
-  }
+  const canvas = await html2canvas(el, {
+    backgroundColor: bodyBg,
+    scale: Math.max(3, window.devicePixelRatio || 1),
+    useCORS: true,
+    logging: false,
+    onclone(doc) {
+      doc.querySelectorAll('.shot-btn').forEach((b) => {
+        b.style.visibility = 'hidden';
+      });
+    },
+  });
   const url = canvas.toDataURL('image/png');
   const date = new Date().toISOString().slice(0, 10);
   const filename = `${name}-${date}.png`;
