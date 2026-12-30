@@ -217,14 +217,9 @@ const PROXY_BY_NAME = {
   '中证畜牧养殖指数': 'sz159865',
 };
 
-function yearStats(points) {
+function yearEnds(points) {
   const m = new Map();
-  for (const [d, v] of points) {
-    const y = d.slice(0, 4);
-    const cur = m.get(y);
-    if (!cur) m.set(y, { first: v, last: v });
-    else cur.last = v;
-  }
+  for (const [d, v] of points) m.set(d.slice(0, 4), v);
   return m;
 }
 
@@ -263,15 +258,17 @@ for (const [name, code, etf, etfCode] of LIST) {
     await sleep(200);
     continue;
   }
-  const stats = yearStats(pts);
+  const ends = yearEnds(pts);
   const lastD = pts[pts.length - 1][0];
   if (lastD > latestDate) latestDate = lastD;
+  const ys = [...ends.keys()].sort();
   const returns = {};
-  for (const [y, o] of stats) {
-    if (o.first > 0 && o.last > 0) {
-      returns[y] = +((o.last / o.first - 1) * 100).toFixed(2);
-      allYearSet.add(y);
-    }
+  for (let i = 1; i < ys.length; i++) {
+    const prev = ends.get(ys[i - 1]);
+    const cur = ends.get(ys[i]);
+    if (!prev || !cur) continue;
+    returns[ys[i]] = +((cur / prev - 1) * 100).toFixed(2);
+    allYearSet.add(ys[i]);
   }
   items.push({ name, code, etf, etfCode, ok: true, proxy, lastDate: lastD, returns });
   await sleep(250);
@@ -283,7 +280,7 @@ const out = {
   latestDate,
   years,
   items,
-  note: '自然年涨跌幅 = 当年最后一个交易日收盘 ÷ 当年第一个交易日收盘 − 1（最新一年用最新收盘价 ÷ 当年首个交易日收盘）；优先用指数行情，实在没有指数行情时才用对应规模最大ETF价格近似；价格指数，不含分红。',
+  note: '自然年涨跌幅 = 当年最后一个交易日收盘 ÷ 上一年最后一个交易日收盘 − 1（最新一年用最新收盘价 ÷ 上一年末收盘）；优先用指数行情，实在没有指数行情时才用对应规模最大ETF价格近似；价格指数，不含分红。',
 };
 const json = JSON.stringify(out);
 for (const p of [OUT, PUB]) {
