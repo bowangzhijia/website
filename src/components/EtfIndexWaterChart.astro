@@ -243,25 +243,6 @@ const { ver = String(Date.now()) } = Astro.props;
       };
       chart.setOption(opts, true);
 
-      // 缩放/拖动后按可见区间重算指数轴与水位基准
-      chart.on('datazoom', () => {
-        const len = pts.length;
-        const dz = chart.getOption().dataZoom?.[0] || {};
-        let sv = dz.startValue != null ? +dz.startValue : Math.floor(((dz.start ?? 0) / 100) * (len - 1));
-        let ev = dz.endValue != null ? +dz.endValue : Math.ceil(((dz.end ?? 100) / 100) * (len - 1));
-        if (!isFinite(sv)) sv = 0;
-        if (!isFinite(ev)) ev = len - 1;
-        sv = Math.max(0, Math.min(len - 1, Math.floor(sv)));
-        ev = Math.max(sv, Math.min(len - 1, Math.ceil(ev)));
-        const local = (ev - sv + 1) / len < 0.25;
-        const nv = local ? visOf(sv, ev) : { s: maxS, px: maxPx };
-        if (Math.abs(nv.s - vis.s) < 0.0005 && Math.abs(nv.px - vis.px) < 0.0005) return;
-        vis = nv;
-        chart.setOption({
-          yAxis: [{ max: vis.px }, { max: 100 }],
-          series: [{}, { data: waterData() }],
-        });
-      });
     }
 
     window.addEventListener('resize', () => chart && chart.resize());

@@ -134,14 +134,13 @@ const { ver = String(Date.now()) } = Astro.props;
         }
         return m || maxP.adj;
       };
-      // 默认按历史最高看真实水位；只有放大到区间比例很小时才切到区间最高
-      let visMax = maxP.adj;
-      let isLocal = false;
+      // 水位始终以全历史最高为基准，保证表头、坐标轴、提示框口径一致
+      const visMax = maxP.adj;
       const markData = () => [
         {
           yAxis: visMax,
           lineStyle: { color: '#8b93a1', type: 'dashed', width: 1 },
-          label: { formatter: `${isLocal ? '区间最高' : '历史最高'} ${visMax.toFixed(2)}（100%）`, position: 'insideStartTop', fontSize: 11, color: '#8b93a1' },
+          label: { formatter: `历史最高 ${visMax.toFixed(2)}（100%）`, position: 'insideStartTop', fontSize: 11, color: '#8b93a1' },
         },
         ...splits
           .map((sp: any) => {
@@ -254,26 +253,6 @@ const { ver = String(Date.now()) } = Astro.props;
       };
       chart.setOption(opts, true);
 
-      // 缩放/拖动后，按当前可见区间的最高份额重算纵轴与水位基准
-      chart.on('datazoom', () => {
-        const len = pts.length;
-        const dz = chart.getOption().dataZoom?.[0] || {};
-        let sv = dz.startValue != null ? +dz.startValue : Math.floor(((dz.start ?? 0) / 100) * (len - 1));
-        let ev = dz.endValue != null ? +dz.endValue : Math.ceil(((dz.end ?? 100) / 100) * (len - 1));
-        if (!isFinite(sv)) sv = 0;
-        if (!isFinite(ev)) ev = len - 1;
-        sv = Math.max(0, Math.min(len - 1, Math.floor(sv)));
-        ev = Math.max(sv, Math.min(len - 1, Math.ceil(ev)));
-        const local = (ev - sv + 1) / len < 0.25;
-        const nm = local ? visMaxOf(sv, ev) : maxP.adj;
-        if (local === isLocal && Math.abs(nm - visMax) < 0.0005) return;
-        isLocal = local;
-        visMax = nm;
-        chart.setOption({
-          yAxis: [{ max: visMax }, { max: 100 }],
-          series: [{ markLine: { data: markData() } }],
-        });
-      });
     }
 
     window.addEventListener('resize', () => chart && chart.resize());
@@ -309,7 +288,19 @@ const { ver = String(Date.now()) } = Astro.props;
             points: (b.points || []).map((x: any) => ({ d: x.d, adj: x.s, shares: x.s, factor: 1 })),
           };
         }
-        const ids = [...(BK_IDS.includes('hs300') ? ['hs300'] : []), ...ETF_IDS, ...BK_IDS.filter((id) => id !== 'hs300')];
+        const ids: string[] = [];
+        const seen = new Set<string>();
+        const push = (id: string) => {
+          if (!items[id] || seen.has(id)) return;
+          seen.add(id);
+          ids.push(id);
+        };
+        push('hs300');
+        for (const id of ETF_IDS) if (id !== '510050') push(id);
+        push('sz50');
+        push('510050');
+        for (const id of ETF_IDS) push(id);
+        for (const id of BK_IDS) push(id);
         if (!ids.length) return;
         cur = ids.includes('hs300') ? 'hs300' : ids[0];
         listEl.innerHTML = ids
