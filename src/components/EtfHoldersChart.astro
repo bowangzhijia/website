@@ -121,9 +121,9 @@ const { ver = String(Date.now()) } = Astro.props;
         pctDiff == null
           ? ''
           : pctDiff > 0.005
-            ? `<span class="hld__chg hld__chg--up">较上一交易日 ▲ ${pctDiff.toFixed(1)} 个百分点</span>`
+            ? `<span class="hld__chg hld__chg--up">较上一交易日 上升 ${pctDiff.toFixed(1)}%</span>`
             : pctDiff < -0.005
-              ? `<span class="hld__chg hld__chg--down">较上一交易日 ▼ ${Math.abs(pctDiff).toFixed(1)} 个百分点</span>`
+              ? `<span class="hld__chg hld__chg--down">较上一交易日 下降 ${Math.abs(pctDiff).toFixed(1)}%</span>`
               : `<span class="hld__chg">较上一交易日 持平</span>`;
       levelEl.innerHTML =
         `<span class="hld__lvtxt">水位 <b>${lvl.toFixed(1)}%</b><span class="hld__date">${lastP.d}</span></span>` +
