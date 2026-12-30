@@ -134,13 +134,14 @@ const { ver = String(Date.now()) } = Astro.props;
         }
         return m || maxP.adj;
       };
-      // 水位始终以全历史最高为基准，保证表头、坐标轴、提示框口径一致
-      const visMax = maxP.adj;
+      // 表头与提示框的“水位”始终按全历史最高；放大后纵轴按可见区间缩放，方便看区间起伏
+      let visMax = maxP.adj;
+      let isLocal = false;
       const markData = () => [
         {
           yAxis: visMax,
           lineStyle: { color: '#8b93a1', type: 'dashed', width: 1 },
-          label: { formatter: `历史最高 ${visMax.toFixed(2)}（100%）`, position: 'insideStartTop', fontSize: 11, color: '#8b93a1' },
+          label: { formatter: `${isLocal ? '区间最高' : '历史最高'} ${visMax.toFixed(2)}（100%）`, position: 'insideStartTop', fontSize: 11, color: '#8b93a1' },
         },
         ...splits
           .map((sp: any) => {
@@ -171,14 +172,17 @@ const { ver = String(Date.now()) } = Astro.props;
           },
           extraCssText:
             'max-width: calc(100% - 10px); padding: 4px 8px; border-radius: 6px; font-size: 11px; line-height: 1.45; ' +
-            'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(0,0,0,.12);',
+            'white-space: normal; word-break: break-word; box-shadow: 0 2px 8px rgba(0,0,0,.12);',
           formatter: (arr: any[]) => {
             const p = arr[0]?.data;
             if (!p) return '';
-            const pct = visMax > 0 ? (p.adj / visMax) * 100 : 0;
+            const pctHist = maxP.adj > 0 ? (p.adj / maxP.adj) * 100 : 0;
+            const pctLocal = visMax > 0 ? (p.adj / visMax) * 100 : 0;
             return (
-              `<b>${p.d}</b>　份额 <b>${Number(p.adj).toFixed(2)}</b> 亿份　水位 <b>${pct.toFixed(1)}%</b>` +
-              (p.factor && p.factor !== 1 ? `（原始 ${Number(p.shares).toFixed(2)} × ${p.factor}）` : '')
+              `<b>${p.d}</b>　份额 <b>${Number(p.adj).toFixed(2)}</b> 亿份<br/>` +
+              `水位 <b>${pctHist.toFixed(1)}%</b>（历史最高 ${maxP.adj.toFixed(2)}）` +
+              (isLocal ? `　区间 <b>${pctLocal.toFixed(1)}%</b>` : '') +
+              (p.factor && p.factor !== 1 ? `<br/><span style="color:#8b93a1">原始 ${Number(p.shares).toFixed(2)} 亿份 × 复权因子 ${p.factor}</span>` : '')
             );
           },
         },
@@ -252,6 +256,26 @@ const { ver = String(Date.now()) } = Astro.props;
       };
       chart.setOption(opts, true);
 
+      // 放大到某个区间时，纵轴按可见区间最高缩放，便于看区间内起伏；提示框里仍同时显示历史水位
+      chart.on('datazoom', () => {
+        const len = pts.length;
+        const dz = chart.getOption().dataZoom?.[0] || {};
+        let sv = dz.startValue != null ? +dz.startValue : Math.floor(((dz.start ?? 0) / 100) * (len - 1));
+        let ev = dz.endValue != null ? +dz.endValue : Math.ceil(((dz.end ?? 100) / 100) * (len - 1));
+        if (!isFinite(sv)) sv = 0;
+        if (!isFinite(ev)) ev = len - 1;
+        sv = Math.max(0, Math.min(len - 1, Math.floor(sv)));
+        ev = Math.max(sv, Math.min(len - 1, Math.ceil(ev)));
+        const local = ev - sv + 1 < len - 1;
+        const nm = local ? visMaxOf(sv, ev) : maxP.adj;
+        if (local === isLocal && Math.abs(nm - visMax) < 0.0005) return;
+        isLocal = local;
+        visMax = nm;
+        chart.setOption({
+          yAxis: [{ max: visMax }, { max: 100 }],
+          series: [{ markLine: { data: markData() } }],
+        });
+      });
     }
 
     window.addEventListener('resize', () => chart && chart.resize());
