@@ -104,7 +104,7 @@ const { ver = String(Date.now()) } = Astro.props;
       const all = f.points || [];
       const splits: any[] = f.splits || [];
       const narrow = window.innerWidth <= 900;
-      const pts = downsample(aggregate(all, period), 'adj', narrow ? 320 : 2000);
+      const pts = aggregate(all, period);
       if (f.kind === 'basket') {
         sub.textContent = `${f.name}合计 · 成员 ${f.members} 只 · 日合计份额 ${all.length} 天`;
       } else {
@@ -234,7 +234,6 @@ const { ver = String(Date.now()) } = Astro.props;
           {
             name: '总份额',
             type: 'line',
-            sampling: 'lttb',
             smooth: window.innerWidth <= 900 ? false : 0.2,
             symbol: 'none',
             showSymbol: false,
