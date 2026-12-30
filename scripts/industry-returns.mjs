@@ -3,7 +3,7 @@
  * 类目来自 exports/指数与规模最大ETF对照表.xlsx（用户最终去重版，61个指数）
  * 输出：src/data/etf-share/industry-returns.json + public 同名文件
  */
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -148,7 +148,7 @@ async function fetchYahoo(symbol) {
 
 const YAHOO = { SOX: '^SOX', KS11: '^KS11' };
 
-async function fetchCSI(code, start = '20130101', end = '20261225') {
+async function fetchCSI(code, start = '20130101', end = '20261231') {
   const url = `https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=${code}&startDate=${start}&endDate=${end}`;
   for (let k = 0; k < 3; k++) {
     try {
@@ -217,12 +217,27 @@ const PROXY_BY_NAME = {
   '中证畜牧养殖指数': 'sz159865',
 };
 
+function sinaIndexSymbol(code) {
+  if (!code) return '';
+  if (/^399|^980/.test(code)) return 'sz' + code;
+  if (/^899/.test(code)) return 'bj' + code;
+  if (/^000/.test(code)) return 'sh' + code;
+  return '';
+}
+
 function yearEnds(points) {
   const m = new Map();
   for (const [d, v] of points) m.set(d.slice(0, 4), v);
   return m;
 }
 
+const OLD_ITEMS = (() => {
+  try {
+    return JSON.parse(readFileSync(OUT, 'utf8')).items || [];
+  } catch {
+    return [];
+  }
+})();
 const allYearSet = new Set();
 const items = [];
 let latestDate = '';
@@ -236,17 +251,18 @@ for (const [name, code, etf, etfCode] of LIST) {
   if (!pts.length && code && (/^\d{6}$/.test(code) || /^H\d+/.test(code))) {
     pts = await fetchCSI(code);
   }
-  // 3) 新浪指数本身兜底
-  if (!pts.length && INDEX_SINA[code]) {
-    pts = await fetchSina(INDEX_SINA[code]);
+  // 3) 新浪指数本身兜底（A股指数）
+  if (!pts.length) {
+    const sym = INDEX_SINA[code] || sinaIndexSymbol(code);
+    if (sym) pts = await fetchSina(sym);
   }
   // 3.5) 海外指数用 Yahoo 行情兜底
   if (!pts.length && YAHOO[code]) {
     pts = await fetchYahoo(YAHOO[code]);
   }
-  // 4) 实在没有指数行情再回退到对应规模最大ETF
+  // 4) 港股/海外/商品/债券等没有指数行情的，才回退到对应规模最大ETF近似
   if (!pts.length) {
-    const sym = PROXY_BY_NAME[name] || ETF_SINA[code] || (etfCode ? (etfCode.startsWith('5') || etfCode.startsWith('6') ? 'sh' : 'sz') + etfCode : '');
+    const sym = PROXY_BY_NAME[name] || ETF_SINA[code] || '';
     if (sym) {
       pts = await fetchSina(sym);
       proxy = !!pts.length;
@@ -254,7 +270,12 @@ for (const [name, code, etf, etfCode] of LIST) {
   }
   if (!pts.length) {
     console.error(`${name} 无数据`);
-    items.push({ name, code, etf, etfCode, ok: true, proxy: false, returns: {} });
+    const old = OLD_ITEMS.find((x) => x.code === code || x.name === name);
+    if (old && Object.keys(old.returns || {}).length) {
+      items.push({ ...old });
+    } else {
+      items.push({ name, code, etf, etfCode, ok: true, proxy: false, returns: {} });
+    }
     await sleep(200);
     continue;
   }
