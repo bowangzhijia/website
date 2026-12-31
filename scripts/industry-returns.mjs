@@ -187,6 +187,7 @@ async function fetchSina(symbol) {
 const INDEX_SINA = {
   '000001': 'sh000001',
   '000016': 'sh000016',
+  '000300': 'sh000300',
   '399006': 'sz399006',
   '399673': 'sz399673',
   '000688': 'sh000688',
@@ -217,12 +218,19 @@ const PROXY_BY_NAME = {
   '中证畜牧养殖指数': 'sz159865',
 };
 
+// 注意：不能用 sh + 000xxx 泛化兜底，sh000813 是早已停更的另一只上证指数，
+// 会顶替中证细分化工(000813)导致只有 2013~2016 的旧数据
 function sinaIndexSymbol(code) {
   if (!code) return '';
   if (/^399|^980/.test(code)) return 'sz' + code;
   if (/^899/.test(code)) return 'bj' + code;
-  if (/^000/.test(code)) return 'sh' + code;
   return '';
+}
+
+// 最后一条数据太旧视为抓取失败（兜底旧数据不覆盖）
+const FRESH_CUTOFF = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+function isFresh(points) {
+  return !!points.length && points[points.length - 1][0] >= FRESH_CUTOFF;
 }
 
 function yearEnds(points) {
@@ -268,11 +276,16 @@ for (const [name, code, etf, etfCode] of LIST) {
       proxy = !!pts.length;
     }
   }
+  if (pts.length && !isFresh(pts)) {
+    console.error(`${name} 数据过期(${pts[pts.length - 1][0]})，按失败处理`);
+    pts = [];
+  }
   if (!pts.length) {
     console.error(`${name} 无数据`);
     const old = OLD_ITEMS.find((x) => x.code === code || x.name === name);
     if (old && Object.keys(old.returns || {}).length) {
       items.push({ ...old });
+      for (const y of Object.keys(old.returns)) if (y >= '2014') allYearSet.add(y);
     } else {
       items.push({ name, code, etf, etfCode, ok: true, proxy: false, returns: {} });
     }
@@ -281,7 +294,6 @@ for (const [name, code, etf, etfCode] of LIST) {
   }
   const ends = yearEnds(pts);
   const lastD = pts[pts.length - 1][0];
-  if (lastD > latestDate) latestDate = lastD;
   const ys = [...ends.keys()].sort();
   const returns = {};
   for (let i = 1; i < ys.length; i++) {
@@ -291,6 +303,17 @@ for (const [name, code, etf, etfCode] of LIST) {
     returns[ys[i]] = +((cur / prev - 1) * 100).toFixed(2);
     allYearSet.add(ys[i]);
   }
+  if (!Object.keys(returns).length) {
+    console.error(`${name} 年份不足，按失败处理`);
+    const old = OLD_ITEMS.find((x) => x.code === code || x.name === name);
+    if (old && Object.keys(old.returns || {}).length) {
+      items.push({ ...old });
+      for (const y of Object.keys(old.returns)) if (y >= '2014') allYearSet.add(y);
+      await sleep(200);
+      continue;
+    }
+  }
+  if (lastD > latestDate) latestDate = lastD;
   items.push({ name, code, etf, etfCode, ok: true, proxy, lastDate: lastD, returns });
   await sleep(250);
 }
