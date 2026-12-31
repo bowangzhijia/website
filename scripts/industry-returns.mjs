@@ -124,7 +124,7 @@ async function fetchEM(secid) {
 
 async function fetchYahoo(symbol) {
   if (!symbol) return [];
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?period1=1388534400&period2=1798761600&interval=1d`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?period1=1325376000&period2=1798761600&interval=1d`;
   for (let k = 0; k < 3; k++) {
     try {
       const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
@@ -146,7 +146,17 @@ async function fetchYahoo(symbol) {
   return [];
 }
 
-const YAHOO = { SOX: '^SOX', KS11: '^KS11' };
+// 海外指数优先取指数本身（Yahoo），避免 ETF 未复权价格在拆分/除权年份出现巨额假跌幅
+const YAHOO = {
+  NDX: '^NDX',
+  SPX: '^GSPC',
+  DJIA: '^DJI',
+  N225: '^N225',
+  HSI: '^HSI',
+  NBI: '^NBI',
+  SOX: '^SOX',
+  KS11: '^KS11',
+};
 
 async function fetchCSI(code, start = '20130101', end = '20261231') {
   const url = `https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=${code}&startDate=${start}&endDate=${end}`;
