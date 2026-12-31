@@ -329,7 +329,22 @@ for (const [name, code, etf, etfCode] of LIST) {
     returns[ys[i]] = +((cur / prev - 1) * 100).toFixed(2);
     allYearSet.add(ys[i]);
   }
-  if (!Object.keys(returns).length) {
+  // 新数据起点变晚时，保留旧数据里更早的年份，避免抓取降级丢历史
+  const oldSame = OLD_ITEMS.find((x) => x.code === code || x.name === name);
+  if (oldSame && oldSame.returns) {
+    const firstNew = Object.keys(returns).sort()[0];
+    if (firstNew) {
+      for (const y of Object.keys(oldSame.returns)) {
+        if (y >= '2014' && y < firstNew && !(y in returns)) {
+          returns[y] = oldSame.returns[y];
+          allYearSet.add(y);
+        }
+      }
+    }
+  }
+  const sortedReturns = {};
+  for (const y of Object.keys(returns).sort()) sortedReturns[y] = returns[y];
+  if (!Object.keys(sortedReturns).length) {
     console.error(`${name} 年份不足，按失败处理`);
     const old = OLD_ITEMS.find((x) => x.code === code || x.name === name);
     if (old && Object.keys(old.returns || {}).length) {
@@ -340,7 +355,7 @@ for (const [name, code, etf, etfCode] of LIST) {
     }
   }
   if (lastD > latestDate) latestDate = lastD;
-  items.push({ name, code, etf, etfCode, ok: true, proxy, lastDate: lastD, returns });
+  items.push({ name, code, etf, etfCode, ok: true, proxy, lastDate: lastD, returns: sortedReturns });
   await sleep(250);
 }
 
