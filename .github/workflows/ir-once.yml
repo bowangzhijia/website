@@ -1,0 +1,59 @@
+name: 指数涨跌幅一次性刷新
+
+on:
+  push:
+    paths:
+      - '.github/workflows/ir-once.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: 重算指数历年涨跌幅
+        run: node scripts/industry-returns.mjs
+
+      - name: 提交
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/etf-share/industry-returns.json public/data/etf-share/industry-returns.json
+          if git diff --cached --quiet; then
+            echo "无变化"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "补全指数历年涨跌幅历史"
+          git pull --rebase --autostash origin main
+          git push origin main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: 安装依赖
+        if: steps.commit.outputs.changed == 'true'
+        run: npm ci
+
+      - name: 构建网站
+        if: steps.commit.outputs.changed == 'true'
+        run: npm run build
+
+      - name: 部署到 Cloudflare Pages
+        if: steps.commit.outputs.changed == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name bowangzhijia

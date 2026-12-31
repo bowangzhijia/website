@@ -167,6 +167,8 @@ async function fetchCSI(code, start = '20130101', end = '20261231') {
       const arr = j.data || [];
       const pts = arr
         .filter((x) => x && /^\d{8}$/.test(x.tradeDate || '') && Number(x.close) > 0)
+        // 接口在 startDate 处会塞一条 close=1000 的占位行（无开高低）
+        .filter((x) => !(x.tradeDate === '20130101' && x.open == null && Number(x.close) === 1000))
         .map((x) => [`${x.tradeDate.slice(0, 4)}-${x.tradeDate.slice(4, 6)}-${x.tradeDate.slice(6, 8)}`, Number(x.close)]);
       if (pts.length) return pts;
     } catch {}
@@ -249,6 +251,12 @@ function yearEnds(points) {
   return m;
 }
 
+function mergePoints(parts) {
+  const m = new Map();
+  for (const p of parts) for (const [d, v] of p) if (!m.has(d)) m.set(d, v);
+  return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+}
+
 const OLD_ITEMS = (() => {
   try {
     return JSON.parse(readFileSync(OUT, 'utf8')).items || [];
@@ -260,36 +268,42 @@ const allYearSet = new Set();
 const items = [];
 let latestDate = '';
 for (const [name, code, etf, etfCode] of LIST) {
-  let pts = [];
   let proxy = false;
+  const parts = [];
+  const addPart = (p) => {
+    if (p && p.length && isFresh(p)) parts.push(p);
+  };
   // 1) 东方财富优先（覆盖广、速度快）
   const sec = emSecid(code, name);
-  if (sec) pts = await fetchEM(sec);
-  // 2) 中证指数官网兜底（仅指数类代码）
-  if (!pts.length && code && (/^\d{6}$/.test(code) || /^H\d+/.test(code))) {
-    pts = await fetchCSI(code);
+  if (sec) addPart(await fetchEM(sec));
+  // 2) 中证指数官网补历史：东财缺失，或东财数据起点晚于 2014 年初（缺早年）
+  const isCsiCode = code && (/^\d{6}$/.test(code) || /^H\d+$/.test(code));
+  if (isCsiCode) {
+    const cur = mergePoints(parts);
+    const firstDate = cur.length ? cur[0][0] : '';
+    if (!cur.length || firstDate > '2014-01-10') addPart(await fetchCSI(code));
   }
   // 3) 新浪指数本身兜底（A股指数）
-  if (!pts.length) {
-    const sym = INDEX_SINA[code] || sinaIndexSymbol(code);
-    if (sym) pts = await fetchSina(sym);
+  if (!parts.length || mergePoints(parts)[0][0] > '2014-01-10') {
+    const sym = INDEX_SINA[code] || (parts.length ? '' : sinaIndexSymbol(code));
+    if (sym) addPart(await fetchSina(sym));
   }
   // 3.5) 海外指数用 Yahoo 行情兜底
-  if (!pts.length && YAHOO[code]) {
-    pts = await fetchYahoo(YAHOO[code]);
+  if (!parts.length && YAHOO[code]) {
+    addPart(await fetchYahoo(YAHOO[code]));
   }
   // 4) 港股/海外/商品/债券等没有指数行情的，才回退到对应规模最大ETF近似
-  if (!pts.length) {
+  if (!parts.length) {
     const sym = PROXY_BY_NAME[name] || ETF_SINA[code] || '';
     if (sym) {
-      pts = await fetchSina(sym);
-      proxy = !!pts.length;
+      const p = await fetchSina(sym);
+      if (isFresh(p)) {
+        addPart(p);
+        proxy = true;
+      }
     }
   }
-  if (pts.length && !isFresh(pts)) {
-    console.error(`${name} 数据过期(${pts[pts.length - 1][0]})，按失败处理`);
-    pts = [];
-  }
+  let pts = mergePoints(parts);
   if (!pts.length) {
     console.error(`${name} 无数据`);
     const old = OLD_ITEMS.find((x) => x.code === code || x.name === name);
@@ -307,6 +321,8 @@ for (const [name, code, etf, etfCode] of LIST) {
   const ys = [...ends.keys()].sort();
   const returns = {};
   for (let i = 1; i < ys.length; i++) {
+    // 必须相邻年份，跳年不硬算
+    if (Number(ys[i]) !== Number(ys[i - 1]) + 1) continue;
     const prev = ends.get(ys[i - 1]);
     const cur = ends.get(ys[i]);
     if (!prev || !cur) continue;
