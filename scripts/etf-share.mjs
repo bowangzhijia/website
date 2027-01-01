@@ -2688,6 +2688,7 @@ async function main() {
      */
     if (args.refresh && refreshedToday(d) && !isPartialSnapshot(d)) {
       console.log(`${d} 已经成功复核过，本次跳过`);
+      retryMissingNav(d);
       await buildHistory();
       return;
     }
@@ -2835,6 +2836,32 @@ function runNavRecalc() {
     console.log('   ✔ 金额已按净值口径重算');
   } catch (err) {
     console.warn(`   ⚠ 净值重算失败，金额仍是收盘价口径：${err.message}`);
+  }
+}
+
+/**
+ * 复核过的日子被跳过时，补一下还没出净值的品种。
+ * 晚间 22:30 那轮常有几十只基金净值还没更新（年末尤其多），
+ * 如果只按份额快照判断「复核过」就永远不再补了。
+ */
+function retryMissingNav(date) {
+  try {
+    const p = join(DATA_DIR, 'latest.json');
+    if (!existsSync(p)) return;
+    const before = readFileSync(p, 'utf8');
+    const j = JSON.parse(before);
+    if (j.date !== date) return;
+    if (!(j.rows || []).some((r) => r.d && r.amt == null)) return;
+    execFileSync(process.execPath, [join(ROOT, 'scripts', 'latest-nav.mjs'), '--retry'], {
+      cwd: ROOT,
+      stdio: 'ignore',
+    });
+    if (readFileSync(p, 'utf8') !== before) {
+      console.log('   ✔ 已补上后续发布的净值');
+      runSyncHistory();
+    }
+  } catch (err) {
+    console.warn(`   ⚠ 补净值失败：${err.message}`);
   }
 }
 

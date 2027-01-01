@@ -24,7 +24,9 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/
 
 const latest = JSON.parse(readFileSync(LATEST, 'utf8'));
 const date = latest.date;
-console.log(`重算 ${date} 的金额为净值口径（${latest.rows.length} 只）`);
+// --retry：只补昨天没抓到净值的品种（后续时段复核时调用，避免整表重抓两分钟）
+const RETRY = process.argv.includes('--retry');
+console.log(`重算 ${date} 的金额为净值口径（${latest.rows.length} 只${RETRY ? '，仅补缺失' : ''}）`);
 
 /**
  * 净值缓存（和 rebuild-nav-history 共用 scripts/.nav-cache）。
@@ -75,11 +77,15 @@ async function fetchNav(code, date) {
   }
 }
 
-// 1. 抓净值（只对份额有变化的）
+// 1. 抓净值（只对份额有变化的；retry 模式只抓还没出金额的）
+const todo = RETRY ? latest.rows.filter((r) => r.d && r.amt == null) : latest.rows.filter((r) => r.d);
+if (RETRY && !todo.length) {
+  console.log('没有待补净值的品种');
+  process.exit(0);
+}
 const navByCode = new Map();
 let done = 0;
-for (const r of latest.rows) {
-  if (!r.d) continue;
+for (const r of todo) {
   // 每天一律重抓当天净值（不信旧缓存/旧 latest 里的值，它们可能是盘中估算）
   const cached = readCache(r.c);
   const nav = await fetchNav(r.c, date);
@@ -93,23 +99,26 @@ for (const r of latest.rows) {
     writeCache(r.c, map);
   }
   done++;
-  if (done % 100 === 0) console.log(`  净值 ${done}/${latest.rows.filter((x) => x.d).length}（有效 ${navByCode.size}）`);
+  if (done % 100 === 0) console.log(`  净值 ${done}/${todo.length}（有效 ${navByCode.size}）`);
   await sleep(60);
 }
-console.log(`净值有效 ${navByCode.size} 只 / 份额有变化 ${latest.rows.filter((x) => x.d).length} 只`);
+console.log(`净值有效 ${navByCode.size} 只 / 份额有变化 ${todo.length} 只`);
 
 // 2. 重算 rows.amt（净值优先，缺则保留原值）
 let replaced = 0;
 for (const r of latest.rows) {
   if (!r.d) {
     // 份额没变化 = 净流入 0（不是「未公布」），也不需要净值
-    r.amt = 0;
-    delete r.noNav;
+    if (!RETRY) {
+      r.amt = 0;
+      delete r.noNav;
+    }
     continue;
   }
   const nav = navByCode.get(r.c);
   const d = r.dr ?? r.d;
   if (!nav) {
+    if (RETRY && r.amt != null) continue; // 已有金额的保持不动
     // 净值没出：金额就是不知道。宁可空着显示「未出」，也不拿收盘价或前一天净值凑
     r.amt = null;
     r.noNav = 1;
@@ -121,6 +130,10 @@ for (const r of latest.rows) {
   r.nav = nav; // 存下来，以后重算不用再抓
   delete r.noNav;
   replaced++;
+}
+if (RETRY && replaced === 0) {
+  console.log('净值仍未发布，本次不写盘');
+  process.exit(0);
 }
 console.log(`rows 金额替换 ${replaced} 只`);
 
