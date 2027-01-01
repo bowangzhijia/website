@@ -11,6 +11,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isQdiiName } from './lib/qdii.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LATEST = join(ROOT, 'src', 'data', 'etf-share', 'latest.json');
@@ -78,7 +79,13 @@ async function fetchNav(code, date) {
 }
 
 // 1. 抓净值（只对份额有变化的；retry 模式只抓还没出金额的）
-const todo = RETRY ? latest.rows.filter((r) => r.d && r.amt == null) : latest.rows.filter((r) => r.d);
+// 海外 QDII 净值 T+1 才出，直接不抓，页面保持「未出」
+const isQdiiRow = (r) => isQdiiName(r.n);
+const todo = (RETRY ? latest.rows.filter((r) => r.d && r.amt == null) : latest.rows.filter((r) => r.d)).filter(
+  (r) => !isQdiiRow(r)
+);
+const qdiiSkipped = latest.rows.filter((r) => r.d && isQdiiRow(r)).length;
+if (qdiiSkipped) console.log(`跳过 QDII ${qdiiSkipped} 只（净值 T+1，不抓）`);
 if (RETRY && !todo.length) {
   console.log('没有待补净值的品种');
   process.exit(0);

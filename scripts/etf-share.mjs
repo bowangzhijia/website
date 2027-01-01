@@ -34,6 +34,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { splitWindow } from './lib/split-window.mjs';
+import { isQdiiName } from './lib/qdii.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = join(ROOT, 'src', 'data', 'etf-share');
@@ -2851,7 +2852,8 @@ function retryMissingNav(date) {
     const before = readFileSync(p, 'utf8');
     const j = JSON.parse(before);
     if (j.date !== date) return;
-    if (!(j.rows || []).some((r) => r.d && r.amt == null)) return;
+    // QDII 不抓，只看国内品种还有没有缺净值的
+    if (!(j.rows || []).some((r) => r.d && r.amt == null && !isQdiiName(r.n))) return;
     execFileSync(process.execPath, [join(ROOT, 'scripts', 'latest-nav.mjs'), '--retry'], {
       cwd: ROOT,
       stdio: 'ignore',
