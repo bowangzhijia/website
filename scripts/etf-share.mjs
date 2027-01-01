@@ -1460,7 +1460,7 @@ function writeLatest(date, { prev, rows }, dates) {
        * 改成回到 rows 里查真实的份额。
        */
       const memberCodes = new Set(b.members.map((m) => m.c));
-      const withShare = rows.filter((r) => memberCodes.has(r.code) && r.s > 0).length;
+      const withShare = rows.filter((r) => memberCodes.has(r.code) && r.share > 0).length;
       if (b.members.length >= 5 && withShare === 0) {
         integrity.push(`${b.name} 全部 ${b.members.length} 只成员无份额`);
       }
